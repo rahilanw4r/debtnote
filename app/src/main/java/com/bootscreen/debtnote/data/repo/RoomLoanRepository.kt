@@ -1,0 +1,39 @@
+package com.bootscreen.debtnote.data.repo
+
+import com.bootscreen.debtnote.data.db.LoanDao
+import com.bootscreen.debtnote.data.db.LoanEntity
+import javax.inject.Inject
+import javax.inject.Singleton
+import kotlinx.coroutines.flow.Flow
+
+@Singleton
+class RoomLoanRepository @Inject constructor(
+    private val loanDao: LoanDao
+) : LoanRepository {
+    override fun observeLoans(): Flow<List<LoanEntity>> = loanDao.observeAll()
+
+    override suspend fun save(loan: LoanEntity): Long {
+        require(loan.counterpartyName.isNotBlank()) { "Enter a lender or person's name." }
+        require(loan.principalMinor > 0L) { "Principal amount must be greater than zero." }
+        require(loan.totalDueMinor >= loan.principalMinor) {
+            "Total repayment cannot be lower than the principal amount."
+        }
+        require(!loan.dueDate.isBefore(loan.startDate)) {
+            "Due date cannot be before the borrowing or lending date."
+        }
+        return if (loan.id == 0L) loanDao.insert(loan) else {
+            val paidMinor = loanDao.totalPaid(loan.id)
+            require(loan.totalDueMinor >= paidMinor) {
+                "Total repayment cannot be lower than payments already recorded."
+            }
+            loanDao.update(loan)
+            loan.id
+        }
+    }
+
+    override suspend fun delete(id: Long) {
+        loanDao.findById(id)?.let { loanDao.delete(it) }
+    }
+
+    override suspend fun get(id: Long): LoanEntity? = loanDao.findById(id)
+}

@@ -1,0 +1,1128 @@
+package com.bootscreen.debtnote.feature.ledger
+
+import android.content.Context
+import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.net.Uri
+import android.util.Base64
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ReceiptLong
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.AddPhotoAlternate
+import androidx.compose.material.icons.outlined.Download
+import androidx.compose.material.icons.outlined.MoreVert
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.Share
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.Button
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.PrimaryTabRow
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Tab
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberDatePickerState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.hilt.navigation.compose.hiltViewModel
+import com.bootscreen.debtnote.core.designsystem.DebtNoteCard
+import com.bootscreen.debtnote.core.designsystem.EmptyLedgerIllustration
+import com.bootscreen.debtnote.core.designsystem.InitialsAvatar
+import com.bootscreen.debtnote.core.designsystem.StatusPill
+import com.bootscreen.debtnote.core.designsystem.tabular
+import com.bootscreen.debtnote.core.money.Money
+import com.bootscreen.debtnote.core.money.MoneyFormatter
+import com.bootscreen.debtnote.core.receipt.PaymentReceiptGenerator
+import com.bootscreen.debtnote.data.db.LoanEntity
+import com.bootscreen.debtnote.data.db.LoanType
+import com.bootscreen.debtnote.data.db.PaymentEntity
+import com.bootscreen.debtnote.domain.model.ComputeLoanStatus
+import com.bootscreen.debtnote.domain.model.LoanStatus
+import java.io.ByteArrayOutputStream
+import java.math.BigDecimal
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneOffset
+import java.time.format.DateTimeFormatter
+import java.time.temporal.ChronoUnit
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+private enum class LoanSort { DUE_DATE, AMOUNT, NAME }
+private enum class StatusFilter { ALL, UPCOMING, DUE_TODAY, OVERDUE, PARTIALLY_PAID, PAID }
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun LedgerScreen(
+    initialType: LoanType = LoanType.BORROWED,
+    showTypeTabs: Boolean = true,
+    viewModel: LedgerViewModel = hiltViewModel()
+) {
+    val loans by viewModel.loans.collectAsState()
+    val paymentTotals by viewModel.paymentTotals.collectAsState()
+    var selectedType by rememberSaveable { mutableStateOf(initialType) }
+    var search by rememberSaveable { mutableStateOf("") }
+    var sort by rememberSaveable { mutableStateOf(LoanSort.DUE_DATE) }
+    var filter by rememberSaveable { mutableStateOf(StatusFilter.ALL) }
+    var hidePaid by rememberSaveable { mutableStateOf(true) }
+    var showForm by remember { mutableStateOf(false) }
+    var editing by remember { mutableStateOf<LoanEntity?>(null) }
+    var deleting by remember { mutableStateOf<LoanEntity?>(null) }
+    var details by remember { mutableStateOf<LoanEntity?>(null) }
+    val today = viewModel.today
+
+    val visibleLoans = remember(loans, paymentTotals, selectedType, search, sort, filter, hidePaid, today) {
+        val filtered = loans.asSequence()
+            .filter { it.type == selectedType }
+            .filter { it.counterpartyName.contains(search.trim(), ignoreCase = true) }
+            .map { loan ->
+                val paid = paymentTotals.firstOrNull { it.loanId == loan.id }?.paidMinor ?: 0L
+                loan to ComputeLoanStatus.calculate(loan.totalDueMinor, paid, loan.dueDate, today)
+            }
+            .filter { (_, snapshot) ->
+                (!hidePaid || snapshot.status != LoanStatus.PAID) &&
+                    (filter == StatusFilter.ALL || snapshot.status.name == filter.name)
+            }
+        when (sort) {
+            LoanSort.DUE_DATE -> filtered.sortedBy { it.first.dueDate }
+            LoanSort.AMOUNT -> filtered.sortedByDescending { it.first.totalDueMinor }
+            LoanSort.NAME -> filtered.sortedBy { it.first.counterpartyName.lowercase() }
+        }.toList()
+    }
+
+    Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
+        floatingActionButton = {
+            FloatingActionButton(
+                onClick = { editing = null; showForm = true },
+                containerColor = MaterialTheme.colorScheme.primary,
+                contentColor = MaterialTheme.colorScheme.onPrimary
+            ) {
+                Icon(Icons.Outlined.Add, contentDescription = "Add entry")
+            }
+        }
+    ) { padding ->
+        Column(Modifier.fillMaxSize().padding(padding)) {
+            if (showTypeTabs) {
+                PrimaryTabRow(selectedTabIndex = if (selectedType == LoanType.BORROWED) 0 else 1) {
+                    Tab(
+                        selected = selectedType == LoanType.BORROWED,
+                        onClick = { selectedType = LoanType.BORROWED },
+                        text = { Text("Money Borrowed") }
+                    )
+                    Tab(
+                        selected = selectedType == LoanType.LENT,
+                        onClick = { selectedType = LoanType.LENT },
+                        text = { Text("Money Lent") }
+                    )
+                }
+            }
+            OutlinedTextField(
+                value = search,
+                onValueChange = { search = it },
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp),
+                placeholder = { Text("Search by name") },
+                leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
+                singleLine = true,
+                shape = RoundedCornerShape(14.dp)
+            )
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 20.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                FilterMenu(filter = filter, onSelect = { filter = it })
+                SortMenu(sort = sort, onSelect = { sort = it })
+                Spacer(Modifier.weight(1f))
+                TextButton(onClick = { hidePaid = !hidePaid }) {
+                    Text(if (hidePaid) "Show paid" else "Hide paid")
+                }
+            }
+            if (visibleLoans.isEmpty()) {
+                EmptyLedger(
+                    type = selectedType,
+                    hasSearch = search.isNotBlank(),
+                    hasEntries = loans.any { it.type == selectedType },
+                    onAdd = {
+                        editing = null
+                        showForm = true
+                    },
+                    onClearFilters = {
+                        search = ""
+                        filter = StatusFilter.ALL
+                        hidePaid = false
+                    }
+                )
+            } else {
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 10.dp, bottom = 96.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    items(visibleLoans, key = { it.first.id }) { (loan, snapshot) ->
+                        LoanCard(
+                            loan = loan,
+                            status = snapshot.status,
+                            outstanding = snapshot.outstandingMinor,
+                            progress = snapshot.progress,
+                            today = today,
+                            onDetails = { details = loan },
+                            onEdit = { editing = loan; showForm = true },
+                            onDelete = { deleting = loan }
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    if (showForm) {
+        LoanFormDialog(
+            type = selectedType,
+            existing = editing,
+            today = today,
+            paidMinor = paymentTotals.firstOrNull { it.loanId == editing?.id }?.paidMinor ?: 0L,
+            onDismiss = { showForm = false; editing = null },
+            onSave = { name, principal, total, chargesLabel, start, due, notes ->
+                viewModel.save(editing, selectedType, name, principal, total, chargesLabel, start, due, notes)
+                showForm = false
+                editing = null
+            }
+        )
+    }
+
+    details?.let { loan ->
+        LoanDetailsDialog(
+            loan = loan,
+            viewModel = viewModel,
+            today = today,
+            onEditLoan = {
+                details = null
+                editing = loan
+                showForm = true
+            },
+            onDeleteLoan = {
+                details = null
+                deleting = loan
+            },
+            onDismiss = { details = null }
+        )
+    }
+
+    deleting?.let { loan ->
+        AlertDialog(
+            onDismissRequest = { deleting = null },
+            title = { Text("Delete this entry?") },
+            text = { Text("This permanently removes ${loan.counterpartyName} from this ledger.") },
+            confirmButton = {
+                TextButton(onClick = { viewModel.delete(loan.id); deleting = null }) { Text("Delete") }
+            },
+            dismissButton = { TextButton(onClick = { deleting = null }) { Text("Cancel") } }
+        )
+    }
+}
+
+@Composable
+private fun FilterMenu(filter: StatusFilter, onSelect: (StatusFilter) -> Unit) {
+    var expanded by remember { mutableStateOf(false) }
+    Box {
+        AssistChip(onClick = { expanded = true }, label = { Text(filter.label()) })
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            StatusFilter.entries.forEach { item ->
+                DropdownMenuItem(text = { Text(item.label()) }, onClick = { onSelect(item); expanded = false })
+            }
+        }
+    }
+}
+
+@Composable
+private fun SortMenu(sort: LoanSort, onSelect: (LoanSort) -> Unit) {
+    var expanded by remember { mutableStateOf(false) }
+    Box {
+        AssistChip(onClick = { expanded = true }, label = { Text("Sort: " + sort.label()) })
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            LoanSort.entries.forEach { item ->
+                DropdownMenuItem(text = { Text(item.label()) }, onClick = { onSelect(item); expanded = false })
+            }
+        }
+    }
+}
+
+@Composable
+private fun LoanCard(
+    loan: LoanEntity,
+    status: LoanStatus,
+    outstanding: Long,
+    progress: Float,
+    today: LocalDate,
+    onDetails: () -> Unit,
+    onEdit: () -> Unit,
+    onDelete: () -> Unit
+) {
+    val animatedProgress by animateFloatAsState(targetValue = progress, label = "repayment-progress")
+    val accent = if (loan.type == LoanType.BORROWED) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondary
+    var menuExpanded by remember { mutableStateOf(false) }
+
+    DebtNoteCard(
+        modifier = Modifier.fillMaxWidth(),
+        onClick = onDetails,
+        cornerRadius = 18.dp
+    ) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                InitialsAvatar(name = loan.counterpartyName, accentColor = accent)
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        loan.counterpartyName,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        if (loan.type == LoanType.BORROWED) "Lender" else "Person",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                StatusPill(status)
+                Box {
+                    IconButton(onClick = { menuExpanded = true }, modifier = Modifier.size(36.dp)) {
+                        Icon(
+                            Icons.Outlined.MoreVert,
+                            contentDescription = "More actions",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
+                        DropdownMenuItem(
+                            text = { Text("Edit entry") },
+                            onClick = { menuExpanded = false; onEdit() }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Delete entry", color = MaterialTheme.colorScheme.error) },
+                            onClick = { menuExpanded = false; onDelete() }
+                        )
+                    }
+                }
+            }
+
+            Text(
+                MoneyFormatter.format(Money(outstanding)),
+                style = MaterialTheme.typography.headlineSmall.tabular,
+                fontWeight = FontWeight.Bold
+            )
+
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    "Total ${MoneyFormatter.format(Money(loan.totalDueMinor))}",
+                    style = MaterialTheme.typography.bodySmall.tabular,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(Modifier.weight(1f))
+                Text(
+                    dueLabel(loan.dueDate, today),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (status == LoanStatus.OVERDUE) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+
+            LinearProgressIndicator(
+                progress = { animatedProgress },
+                modifier = Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(50)),
+                color = if (status == LoanStatus.OVERDUE) MaterialTheme.colorScheme.error else accent,
+                trackColor = MaterialTheme.colorScheme.surfaceVariant,
+                strokeCap = StrokeCap.Round
+            )
+        }
+    }
+}
+
+@Composable
+private fun EmptyLedger(
+    type: LoanType,
+    hasSearch: Boolean,
+    hasEntries: Boolean,
+    onAdd: () -> Unit,
+    onClearFilters: () -> Unit
+) {
+    val filteredEmpty = hasEntries && !hasSearch
+    val accent = if (type == LoanType.BORROWED) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondary
+    Column(
+        Modifier.fillMaxSize().padding(32.dp),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        EmptyLedgerIllustration(accentColor = accent)
+        Spacer(Modifier.height(16.dp))
+        Text(
+            when {
+                hasSearch -> "No matching entries"
+                filteredEmpty -> "No entries match these filters"
+                type == LoanType.BORROWED -> "Nothing borrowed yet"
+                else -> "No money lent yet"
+            },
+            style = MaterialTheme.typography.titleLarge,
+            fontWeight = FontWeight.SemiBold,
+            textAlign = TextAlign.Center
+        )
+        Spacer(Modifier.height(8.dp))
+        Text(
+            when {
+                hasSearch -> "Try a different name or clear your search."
+                filteredEmpty -> "Change the status filter or show paid entries to see more."
+                type == LoanType.BORROWED -> "Add a loan or amount you need to repay. It stays private on this device."
+                else -> "Keep track of money friends or family need to return."
+            },
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center
+        )
+        Spacer(Modifier.height(20.dp))
+        if (filteredEmpty) {
+            OutlinedButton(onClick = onClearFilters, shape = RoundedCornerShape(14.dp)) {
+                Text("Clear filters")
+            }
+        } else if (!hasSearch) {
+            Button(onClick = onAdd, shape = RoundedCornerShape(14.dp)) {
+                Text("Add your first entry")
+            }
+        }
+    }
+}
+
+@Composable
+private fun LoanFormDialog(
+    type: LoanType,
+    existing: LoanEntity?,
+    today: LocalDate,
+    paidMinor: Long,
+    onDismiss: () -> Unit,
+    onSave: (String, Long, Long, String?, LocalDate, LocalDate, String?) -> Unit
+) {
+    var name by remember(existing?.id) { mutableStateOf(existing?.counterpartyName.orEmpty()) }
+    var principal by remember(existing?.id) { mutableStateOf(existing?.principalMinor?.let(::amountText).orEmpty()) }
+    var total by remember(existing?.id) { mutableStateOf(existing?.totalDueMinor?.let(::amountText).orEmpty()) }
+    var chargesLabel by remember(existing?.id) { mutableStateOf(existing?.chargesLabel.orEmpty()) }
+    var start by remember(existing?.id, today) { mutableStateOf(existing?.startDate?.toString() ?: today.toString()) }
+    var due by remember(existing?.id, today) { mutableStateOf(existing?.dueDate?.toString() ?: today.toString()) }
+    var notes by remember(existing?.id) { mutableStateOf(existing?.notes.orEmpty()) }
+    var showMoreDetails by remember(existing?.id) {
+        mutableStateOf(!existing?.chargesLabel.isNullOrBlank() || !existing?.notes.isNullOrBlank())
+    }
+    var error by remember { mutableStateOf<String?>(null) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text(
+                if (existing == null) {
+                    if (type == LoanType.BORROWED) "Add borrowed money" else "Add lent money"
+                } else {
+                    "Edit entry"
+                }
+            )
+        },
+        text = {
+            Column(
+                Modifier.fillMaxWidth().heightIn(max = 520.dp).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it; error = null },
+                    label = { Text(if (type == LoanType.BORROWED) "Lender or loan app" else "Person's name") },
+                    singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = principal,
+                    onValueChange = { principal = it; error = null },
+                    label = { Text(if (type == LoanType.BORROWED) "Amount borrowed (₹)" else "Amount lent (₹)") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = total,
+                    onValueChange = { total = it; error = null },
+                    label = { Text("Total to be repaid (₹)") },
+                    supportingText = { Text("Leave blank to use the principal amount.") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                DatePickerField(
+                    label = if (type == LoanType.BORROWED) "Borrowing date" else "Date given",
+                    date = runCatching { LocalDate.parse(start) }.getOrDefault(today),
+                    onDateSelected = { start = it.toString(); error = null }
+                )
+                DatePickerField(
+                    label = "Repayment due date",
+                    date = runCatching { LocalDate.parse(due) }.getOrDefault(today),
+                    onDateSelected = { due = it.toString(); error = null }
+                )
+                TextButton(onClick = { showMoreDetails = !showMoreDetails }) {
+                    Text(if (showMoreDetails) "Hide additional details" else "Add interest, charges or notes")
+                }
+                if (showMoreDetails) {
+                    OutlinedTextField(
+                        value = chargesLabel,
+                        onValueChange = { chargesLabel = it },
+                        label = { Text("Interest / charge label (optional)") },
+                        singleLine = true,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = notes,
+                        onValueChange = { notes = it },
+                        label = { Text("Notes (optional)") },
+                        minLines = 2,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+                error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                val principalValue = MoneyFormatter.parse(principal)?.minorUnits
+                val totalValue = MoneyFormatter.parse(total.ifBlank { principal })?.minorUnits
+                val startDate = runCatching { LocalDate.parse(start.trim()) }.getOrNull()
+                val dueDate = runCatching { LocalDate.parse(due.trim()) }.getOrNull()
+                when {
+                    name.isBlank() -> error = "Enter a name."
+                    principalValue == null || principalValue <= 0L -> error = "Enter a valid amount greater than zero."
+                    totalValue == null || totalValue < principalValue -> error = "Total repayment must be at least the principal."
+                    totalValue < paidMinor -> error = "Total repayment cannot be lower than payments already recorded."
+                    startDate == null || dueDate == null -> error = "Enter dates in YYYY-MM-DD format."
+                    dueDate.isBefore(startDate) -> error = "Due date cannot be before the start date."
+                    else -> onSave(name, principalValue, totalValue, chargesLabel, startDate, dueDate, notes)
+                }
+            }) { Text("Save") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
+    )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun DatePickerField(
+    label: String,
+    date: LocalDate,
+    onDateSelected: (LocalDate) -> Unit
+) {
+    var showPicker by remember { mutableStateOf(false) }
+    OutlinedButton(
+        onClick = { showPicker = true },
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(12.dp)
+    ) {
+        Column(Modifier.fillMaxWidth()) {
+            Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(
+                date.format(DateTimeFormatter.ofPattern("d MMM yyyy")),
+                style = MaterialTheme.typography.bodyLarge
+            )
+        }
+    }
+    if (showPicker) {
+        val pickerState = rememberDatePickerState(
+            initialSelectedDateMillis = date.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
+        )
+        DatePickerDialog(
+            onDismissRequest = { showPicker = false },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        pickerState.selectedDateMillis?.let { millis ->
+                            onDateSelected(Instant.ofEpochMilli(millis).atZone(ZoneOffset.UTC).toLocalDate())
+                        }
+                        showPicker = false
+                    },
+                    enabled = pickerState.selectedDateMillis != null
+                ) { Text("Select date") }
+            },
+            dismissButton = { TextButton(onClick = { showPicker = false }) { Text("Cancel") } }
+        ) {
+            DatePicker(state = pickerState, showModeToggle = false)
+        }
+    }
+}
+
+private fun amountText(minor: Long): String = BigDecimal.valueOf(minor, 2).toPlainString()
+
+private fun dueLabel(due: LocalDate, today: LocalDate): String {
+    val days = ChronoUnit.DAYS.between(today, due)
+    val formatted = due.format(DateTimeFormatter.ofPattern("d MMM"))
+    return when {
+        days < 0 -> "Overdue · $formatted"
+        days == 0L -> "Due today · $formatted"
+        days == 1L -> "Tomorrow · $formatted"
+        else -> "In $days days · $formatted"
+    }
+}
+
+private fun StatusFilter.label(): String = when (this) {
+    StatusFilter.ALL -> "All statuses"
+    StatusFilter.UPCOMING -> "Upcoming"
+    StatusFilter.DUE_TODAY -> "Due today"
+    StatusFilter.OVERDUE -> "Overdue"
+    StatusFilter.PARTIALLY_PAID -> "Partially paid"
+    StatusFilter.PAID -> "Paid"
+}
+
+private fun LoanSort.label(): String = when (this) {
+    LoanSort.DUE_DATE -> "Due date"
+    LoanSort.AMOUNT -> "Amount"
+    LoanSort.NAME -> "Name"
+}
+
+@Composable
+fun LoanDetailsDialog(
+    loan: LoanEntity,
+    viewModel: LedgerViewModel,
+    today: LocalDate,
+    onEditLoan: (() -> Unit)? = null,
+    onDeleteLoan: (() -> Unit)? = null,
+    onDismiss: () -> Unit
+) {
+    val loans by viewModel.loans.collectAsState()
+    val currentLoan = loans.firstOrNull { it.id == loan.id } ?: loan
+    val security by viewModel.securitySettingsFlow.collectAsState()
+    val appDarkTheme = when (security.themeMode) {
+        "LIGHT" -> false
+        "DARK", "AMOLED" -> true
+        else -> isSystemInDarkTheme()
+    }
+    val payments by viewModel.observePayments(currentLoan.id).collectAsState(initial = emptyList())
+    val paid = payments.sumOf { it.amountMinor }
+    val outstanding = (currentLoan.totalDueMinor - paid).coerceAtLeast(0L)
+    var editing by remember { mutableStateOf<PaymentEntity?>(null) }
+    var showForm by remember { mutableStateOf(false) }
+    var showReminderSettings by remember { mutableStateOf(false) }
+    var deleting by remember { mutableStateOf<PaymentEntity?>(null) }
+    var previewAttachedReceipt by remember { mutableStateOf<String?>(null) }
+    var generatedReceiptPayment by remember { mutableStateOf<PaymentEntity?>(null) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(currentLoan.counterpartyName, fontWeight = FontWeight.SemiBold) },
+        text = {
+            Column(
+                Modifier.fillMaxWidth().heightIn(max = 540.dp).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                DebtNoteCard(cornerRadius = 14.dp) {
+                    Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text("Outstanding", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(
+                            MoneyFormatter.format(Money(outstanding)),
+                            style = MaterialTheme.typography.headlineSmall.tabular,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            "Paid ${MoneyFormatter.format(Money(paid))} of ${MoneyFormatter.format(Money(currentLoan.totalDueMinor))}",
+                            style = MaterialTheme.typography.bodySmall.tabular,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        LinearProgressIndicator(
+                            progress = { if (currentLoan.totalDueMinor > 0L) (paid.toFloat() / currentLoan.totalDueMinor.toFloat()).coerceIn(0f, 1f) else 0f },
+                            modifier = Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(50)),
+                            strokeCap = StrokeCap.Round
+                        )
+                    }
+                }
+
+                currentLoan.notes?.takeIf { it.isNotBlank() }?.let { notes ->
+                    Text(notes, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(
+                        onClick = { showReminderSettings = true },
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(12.dp)
+                    ) { Text("Reminders") }
+                    if (onEditLoan != null) {
+                        OutlinedButton(
+                            onClick = onEditLoan,
+                            shape = RoundedCornerShape(12.dp)
+                        ) { Text("Edit") }
+                    }
+                    if (onDeleteLoan != null) {
+                        TextButton(onClick = onDeleteLoan) {
+                            Text("Delete", color = MaterialTheme.colorScheme.error)
+                        }
+                    }
+                }
+
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                Text("Payment history", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+
+                if (payments.isEmpty()) {
+                    Text("No payments recorded yet.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+
+                payments.forEach { payment ->
+                    DebtNoteCard(cornerRadius = 14.dp) {
+                        Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    MoneyFormatter.format(Money(payment.amountMinor)),
+                                    modifier = Modifier.weight(1f),
+                                    style = MaterialTheme.typography.titleSmall.tabular,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                Text(
+                                    payment.paidOn.format(DateTimeFormatter.ofPattern("d MMM yyyy")),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            payment.note?.takeIf { it.isNotBlank() }?.let {
+                                Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            if (payment.receiptImageBase64 != null) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .clickable { previewAttachedReceipt = payment.receiptImageBase64 }
+                                        .padding(vertical = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    ReceiptThumbnail(payment.receiptImageBase64) {
+                                        previewAttachedReceipt = payment.receiptImageBase64
+                                    }
+                                    Text(
+                                        "Attached receipt photo · Tap to view",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                }
+                            }
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                TextButton(onClick = { generatedReceiptPayment = payment }) {
+                                    Icon(Icons.AutoMirrored.Outlined.ReceiptLong, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(4.dp))
+                                    Text("Receipt")
+                                }
+                                Spacer(Modifier.weight(1f))
+                                TextButton(onClick = { editing = payment; showForm = true }) { Text("Edit") }
+                                TextButton(onClick = { deleting = payment }) { Text("Delete") }
+                            }
+                        }
+                    }
+                }
+
+                if (outstanding > 0L) {
+                    Button(
+                        onClick = { editing = null; showForm = true },
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(12.dp)
+                    ) { Text("Record payment") }
+                    OutlinedButton(
+                        onClick = { viewModel.recordPayment(currentLoan.id, outstanding, today, "Marked as fully paid") },
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(12.dp)
+                    ) { Text("Mark as fully paid") }
+                } else {
+                    Text(
+                        "Fully paid",
+                        color = MaterialTheme.colorScheme.secondary,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Close") } }
+    )
+
+    if (showReminderSettings) {
+        LoanReminderSettingsDialog(currentLoan, viewModel) { showReminderSettings = false }
+    }
+    if (showForm) {
+        PaymentFormDialog(
+            outstandingMinor = outstanding + (editing?.amountMinor ?: 0L),
+            existing = editing,
+            today = today,
+            onDismiss = { showForm = false; editing = null },
+            onSave = { amount, date, note, receipt ->
+                viewModel.recordPayment(currentLoan.id, amount, date, note, editing, receipt)
+                showForm = false
+                editing = null
+            }
+        )
+    }
+    deleting?.let { payment ->
+        AlertDialog(
+            onDismissRequest = { deleting = null },
+            title = { Text("Delete payment?") },
+            text = { Text("The outstanding balance will be recalculated.") },
+            confirmButton = {
+                TextButton(onClick = { viewModel.deletePayment(payment.id); deleting = null }) { Text("Delete") }
+            },
+            dismissButton = { TextButton(onClick = { deleting = null }) { Text("Cancel") } }
+        )
+    }
+    previewAttachedReceipt?.let { ReceiptImageDialog(it) { previewAttachedReceipt = null } }
+    generatedReceiptPayment?.let { payment ->
+        GeneratedReceiptDialog(
+            loan = currentLoan,
+            payment = payment,
+            totalPaidMinor = paid,
+            darkTheme = appDarkTheme,
+            onDismiss = { generatedReceiptPayment = null }
+        )
+    }
+}
+
+@Composable
+private fun PaymentFormDialog(
+    outstandingMinor: Long,
+    existing: PaymentEntity?,
+    today: LocalDate,
+    onDismiss: () -> Unit,
+    onSave: (Long, LocalDate, String?, String?) -> Unit
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var amount by remember(existing?.id) { mutableStateOf(existing?.amountMinor?.let(::amountText).orEmpty()) }
+    var date by remember(existing?.id) { mutableStateOf(existing?.paidOn?.toString() ?: today.toString()) }
+    var note by remember(existing?.id) { mutableStateOf(existing?.note.orEmpty()) }
+    var receipt by remember(existing?.id) { mutableStateOf(existing?.receiptImageBase64) }
+    var preview by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+
+    val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
+        if (uri != null) {
+            scope.launch {
+                runCatching { withContext(Dispatchers.IO) { encodeReceiptImage(context, uri) } }
+                    .onSuccess { receipt = it; error = null }
+                    .onFailure { error = it.message ?: "Could not attach this image." }
+            }
+        }
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(if (existing == null) "Record payment" else "Edit payment") },
+        text = {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.heightIn(max = 520.dp).verticalScroll(rememberScrollState())
+            ) {
+                OutlinedTextField(
+                    value = amount,
+                    onValueChange = { amount = it; error = null },
+                    label = { Text("Amount (₹)") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
+                    Text(
+                        "Max: ${MoneyFormatter.format(Money(outstandingMinor))}",
+                        style = MaterialTheme.typography.bodySmall.tabular,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    TextButton(onClick = { amount = amountText(outstandingMinor); error = null }) {
+                        Text("Use full balance")
+                    }
+                }
+                DatePickerField(
+                    label = "Payment date",
+                    date = runCatching { LocalDate.parse(date) }.getOrDefault(today),
+                    onDateSelected = { date = it.toString(); error = null }
+                )
+                OutlinedTextField(
+                    value = note,
+                    onValueChange = { note = it },
+                    label = { Text("Note (optional)") },
+                    minLines = 2,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Text("Receipt screenshot / photo", style = MaterialTheme.typography.titleSmall)
+                Text(
+                    "Attach a screenshot or photo of your payment proof. It stays encrypted on this device.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Surface(
+                    onClick = { imagePicker.launch("image/*") },
+                    shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainer,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                ) {
+                    Row(
+                        Modifier.fillMaxWidth().padding(14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center
+                    ) {
+                        Icon(Icons.Outlined.AddPhotoAlternate, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            if (receipt == null) "Add receipt image" else "Replace receipt image",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                }
+                if (receipt != null) {
+                    DebtNoteCard(cornerRadius = 12.dp) {
+                        Row(
+                            Modifier.fillMaxWidth().padding(10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            ReceiptThumbnail(receipt!!) { preview = true }
+                            Column(Modifier.weight(1f)) {
+                                Text("Receipt attached", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                                TextButton(onClick = { preview = true }) { Text("View full image") }
+                            }
+                            TextButton(onClick = { receipt = null }) { Text("Remove") }
+                        }
+                    }
+                }
+                error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                val value = MoneyFormatter.parse(amount)?.minorUnits
+                val paidOn = runCatching { LocalDate.parse(date.trim()) }.getOrNull()
+                when {
+                    value == null || value <= 0L -> error = "Enter a valid payment amount."
+                    value > outstandingMinor -> error = "Payment cannot exceed the outstanding balance."
+                    paidOn == null -> error = "Choose a valid payment date."
+                    else -> onSave(value, paidOn, note, receipt)
+                }
+            }) { Text("Save payment") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
+    )
+    if (preview && receipt != null) ReceiptImageDialog(receipt!!) { preview = false }
+}
+
+@Composable
+private fun GeneratedReceiptDialog(
+    loan: LoanEntity,
+    payment: PaymentEntity,
+    totalPaidMinor: Long,
+    darkTheme: Boolean,
+    onDismiss: () -> Unit
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var statusText by remember { mutableStateOf<String?>(null) }
+
+    val receiptBitmap = remember(loan.id, payment.id, payment.amountMinor, payment.paidOn, payment.note, totalPaidMinor, darkTheme) {
+        PaymentReceiptGenerator.renderBitmap(loan, payment, totalPaidMinor, darkTheme)
+    }
+
+    val saveLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("image/png")) { uri ->
+        if (uri != null) {
+            scope.launch {
+                runCatching {
+                    withContext(Dispatchers.IO) {
+                        PaymentReceiptGenerator.saveReceiptToUri(context, receiptBitmap, uri)
+                    }
+                }.onSuccess {
+                    statusText = "Receipt image saved."
+                }.onFailure {
+                    statusText = it.message ?: "Could not save receipt."
+                }
+            }
+        }
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Payment receipt") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Image(
+                    bitmap = receiptBitmap.asImageBitmap(),
+                    contentDescription = "Generated payment receipt screenshot",
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 420.dp)
+                        .clip(RoundedCornerShape(14.dp)),
+                    contentScale = ContentScale.Fit
+                )
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(
+                        onClick = { saveLauncher.launch("DebtNote-receipt-${payment.id}.png") },
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(12.dp)
+                    ) {
+                        Icon(Icons.Outlined.Download, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Save")
+                    }
+                    Button(
+                        onClick = {
+                            scope.launch {
+                                runCatching {
+                                    withContext(Dispatchers.IO) {
+                                        PaymentReceiptGenerator.saveReceiptToCacheForShare(context, receiptBitmap, payment.id)
+                                    }
+                                }.onSuccess { uri ->
+                                    val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                                        type = "image/png"
+                                        putExtra(Intent.EXTRA_STREAM, uri)
+                                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                    }
+                                    context.startActivity(Intent.createChooser(shareIntent, "Share payment receipt"))
+                                }.onFailure {
+                                    statusText = it.message ?: "Could not share receipt."
+                                }
+                            }
+                        },
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(12.dp)
+                    ) {
+                        Icon(Icons.Outlined.Share, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Share")
+                    }
+                }
+                statusText?.let {
+                    Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Close") } }
+    )
+}
+
+@Composable
+private fun ReceiptThumbnail(base64: String, onClick: () -> Unit) {
+    val bitmap = remember(base64) { decodeReceiptBitmap(base64) }
+    if (bitmap != null) {
+        Image(
+            bitmap = bitmap,
+            contentDescription = "Open payment receipt",
+            modifier = Modifier.size(54.dp).clip(RoundedCornerShape(10.dp)).clickable(onClick = onClick),
+            contentScale = ContentScale.Crop
+        )
+    } else {
+        TextButton(onClick = onClick) { Text("Receipt") }
+    }
+}
+
+@Composable
+private fun ReceiptImageDialog(base64: String, onDismiss: () -> Unit) {
+    val bitmap = remember(base64) { decodeReceiptBitmap(base64) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Attached receipt") },
+        text = {
+            if (bitmap != null) {
+                Image(
+                    bitmap = bitmap,
+                    contentDescription = "Payment receipt image",
+                    modifier = Modifier.fillMaxWidth().heightIn(max = 480.dp).clip(RoundedCornerShape(12.dp)),
+                    contentScale = ContentScale.Fit
+                )
+            } else {
+                Text("This receipt image could not be opened.")
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Close") } }
+    )
+}
+
+private fun encodeReceiptImage(context: Context, uri: Uri): String {
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+        ?: error("Cannot read the selected image.")
+    var sample = 1
+    while (bounds.outWidth / sample > 1600 || bounds.outHeight / sample > 1600) sample *= 2
+    val options = BitmapFactory.Options().apply { inSampleSize = sample }
+    val bitmap = context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, options) }
+        ?: error("Cannot decode the selected image.")
+    val output = ByteArrayOutputStream()
+    bitmap.compress(Bitmap.CompressFormat.JPEG, 82, output)
+    bitmap.recycle()
+    require(output.size() <= 2 * 1024 * 1024) { "Receipt image is too large. Choose a smaller image." }
+    return Base64.encodeToString(output.toByteArray(), Base64.NO_WRAP)
+}
+
+private fun decodeReceiptBitmap(base64: String): ImageBitmap? = runCatching {
+    val bytes = Base64.decode(base64, Base64.DEFAULT)
+    BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
+}.getOrNull()
