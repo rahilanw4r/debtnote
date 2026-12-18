@@ -149,6 +149,7 @@ class LedgerViewModel @Inject constructor(
             repository.save(loan.copy(
                 totalDueMinor = newTotal,
                 dueDate = revised.last().dueDate,
+                firstInstallmentDate = revised.first().dueDate,
                 installmentPlan = com.bootscreen.debtnote.domain.model.RepaymentSchedule.encode(revised),
                 updatedAt = clock.nowMillis()
             ))
