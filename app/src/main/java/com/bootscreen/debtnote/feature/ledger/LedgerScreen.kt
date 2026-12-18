@@ -60,6 +60,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -99,6 +100,7 @@ import com.bootscreen.debtnote.data.db.LoanType
 import com.bootscreen.debtnote.data.db.PaymentEntity
 import com.bootscreen.debtnote.domain.model.ComputeLoanStatus
 import com.bootscreen.debtnote.domain.model.LoanStatus
+import com.bootscreen.debtnote.domain.model.RepaymentSchedule
 import java.io.ByteArrayOutputStream
 import java.math.BigDecimal
 import java.time.Instant
@@ -139,14 +141,14 @@ fun LedgerScreen(
             .filter { it.counterpartyName.contains(search.trim(), ignoreCase = true) }
             .map { loan ->
                 val paid = paymentTotals.firstOrNull { it.loanId == loan.id }?.paidMinor ?: 0L
-                loan to ComputeLoanStatus.calculate(loan.totalDueMinor, paid, loan.dueDate, today)
+                loan to ComputeLoanStatus.calculate(loan.totalDueMinor, paid, RepaymentSchedule.nextDueDate(loan, paid), today)
             }
             .filter { (_, snapshot) ->
                 (!hidePaid || snapshot.status != LoanStatus.PAID) &&
                     (filter == StatusFilter.ALL || snapshot.status.name == filter.name)
             }
         when (sort) {
-            LoanSort.DUE_DATE -> filtered.sortedBy { it.first.dueDate }
+            LoanSort.DUE_DATE -> filtered.sortedBy { pair -> RepaymentSchedule.nextDueDate(pair.first, paymentTotals.firstOrNull { it.loanId == pair.first.id }?.paidMinor ?: 0L) }
             LoanSort.AMOUNT -> filtered.sortedByDescending { it.first.totalDueMinor }
             LoanSort.NAME -> filtered.sortedBy { it.first.counterpartyName.lowercase() }
         }.toList()
@@ -229,6 +231,7 @@ fun LedgerScreen(
                             outstanding = snapshot.outstandingMinor,
                             progress = snapshot.progress,
                             today = today,
+                            dueDate = RepaymentSchedule.nextDueDate(loan, paymentTotals.firstOrNull { it.loanId == loan.id }?.paidMinor ?: 0L),
                             onDetails = { details = loan },
                             onEdit = { editing = loan; showForm = true },
                             onDelete = { deleting = loan }
@@ -246,8 +249,8 @@ fun LedgerScreen(
             today = today,
             paidMinor = paymentTotals.firstOrNull { it.loanId == editing?.id }?.paidMinor ?: 0L,
             onDismiss = { showForm = false; editing = null },
-            onSave = { name, principal, total, chargesLabel, start, due, notes ->
-                viewModel.save(editing, selectedType, name, principal, total, chargesLabel, start, due, notes)
+            onSave = { name, principal, total, chargesLabel, start, due, notes, count, firstDue ->
+                viewModel.save(editing, selectedType, name, principal, total, chargesLabel, start, due, notes, count, firstDue)
                 showForm = false
                 editing = null
             }
@@ -318,6 +321,7 @@ private fun LoanCard(
     outstanding: Long,
     progress: Float,
     today: LocalDate,
+    dueDate: LocalDate,
     onDetails: () -> Unit,
     onEdit: () -> Unit,
     onDelete: () -> Unit
@@ -385,7 +389,7 @@ private fun LoanCard(
                 )
                 Spacer(Modifier.weight(1f))
                 Text(
-                    dueLabel(loan.dueDate, today),
+                    dueLabel(dueDate, today),
                     style = MaterialTheme.typography.bodySmall,
                     color = if (status == LoanStatus.OVERDUE) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -462,14 +466,16 @@ private fun LoanFormDialog(
     today: LocalDate,
     paidMinor: Long,
     onDismiss: () -> Unit,
-    onSave: (String, Long, Long, String?, LocalDate, LocalDate, String?) -> Unit
+    onSave: (String, Long, Long, String?, LocalDate, LocalDate, String?, Int, LocalDate?) -> Unit
 ) {
     var name by remember(existing?.id) { mutableStateOf(existing?.counterpartyName.orEmpty()) }
     var principal by remember(existing?.id) { mutableStateOf(existing?.principalMinor?.let(::amountText).orEmpty()) }
     var total by remember(existing?.id) { mutableStateOf(existing?.totalDueMinor?.let(::amountText).orEmpty()) }
     var chargesLabel by remember(existing?.id) { mutableStateOf(existing?.chargesLabel.orEmpty()) }
     var start by remember(existing?.id, today) { mutableStateOf(existing?.startDate?.toString() ?: today.toString()) }
-    var due by remember(existing?.id, today) { mutableStateOf(existing?.dueDate?.toString() ?: today.toString()) }
+    var due by remember(existing?.id, today) { mutableStateOf((existing?.firstInstallmentDate ?: existing?.dueDate ?: today.plusMonths(1)).toString()) }
+    var monthlyRepayment by remember(existing?.id) { mutableStateOf((existing?.installmentCount ?: 1) > 1) }
+    var installmentCount by remember(existing?.id) { mutableStateOf((existing?.installmentCount ?: 6).toString()) }
     var notes by remember(existing?.id) { mutableStateOf(existing?.notes.orEmpty()) }
     var showMoreDetails by remember(existing?.id) {
         mutableStateOf(!existing?.chargesLabel.isNullOrBlank() || !existing?.notes.isNullOrBlank())
@@ -524,11 +530,46 @@ private fun LoanFormDialog(
                     date = runCatching { LocalDate.parse(start) }.getOrDefault(today),
                     onDateSelected = { start = it.toString(); error = null }
                 )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Monthly instalments", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                        Text("Split the total into scheduled monthly payments.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Switch(checked = monthlyRepayment, onCheckedChange = { monthlyRepayment = it; error = null })
+                }
+                if (monthlyRepayment) {
+                    OutlinedTextField(
+                        value = installmentCount,
+                        onValueChange = { installmentCount = it.filter(Char::isDigit).take(2); error = null },
+                        label = { Text("Number of monthly instalments") },
+                        supportingText = { Text("Choose between 2 and 60 months.") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        singleLine = true,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
                 DatePickerField(
-                    label = "Repayment due date",
+                    label = if (monthlyRepayment) "First instalment due date" else "Repayment due date",
                     date = runCatching { LocalDate.parse(due) }.getOrDefault(today),
                     onDateSelected = { due = it.toString(); error = null }
                 )
+                if (monthlyRepayment) {
+                    val countPreview = installmentCount.toIntOrNull()?.takeIf { it in 2..60 }
+                    val totalPreview = MoneyFormatter.parse(total.ifBlank { principal })?.minorUnits
+                    if (countPreview != null && totalPreview != null && totalPreview > 0L) {
+                        val monthlyAmount = (totalPreview / countPreview).coerceAtLeast(1L)
+                        Text(
+                            "Estimated monthly payment: ${MoneyFormatter.format(Money(monthlyAmount))} · final instalment may differ by a few paise.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                }
                 TextButton(onClick = { showMoreDetails = !showMoreDetails }) {
                     Text(if (showMoreDetails) "Hide additional details" else "Add interest, charges or notes")
                 }
@@ -558,15 +599,22 @@ private fun LoanFormDialog(
                 val principalValue = MoneyFormatter.parse(principal)?.minorUnits
                 val totalValue = MoneyFormatter.parse(total.ifBlank { principal })?.minorUnits
                 val startDate = runCatching { LocalDate.parse(start.trim()) }.getOrNull()
-                val dueDate = runCatching { LocalDate.parse(due.trim()) }.getOrNull()
+                val firstDueDate = runCatching { LocalDate.parse(due.trim()) }.getOrNull()
+                val count = if (monthlyRepayment) installmentCount.toIntOrNull() else 1
                 when {
                     name.isBlank() -> error = "Enter a name."
                     principalValue == null || principalValue <= 0L -> error = "Enter a valid amount greater than zero."
                     totalValue == null || totalValue < principalValue -> error = "Total repayment must be at least the principal."
                     totalValue < paidMinor -> error = "Total repayment cannot be lower than payments already recorded."
-                    startDate == null || dueDate == null -> error = "Enter dates in YYYY-MM-DD format."
-                    dueDate.isBefore(startDate) -> error = "Due date cannot be before the start date."
-                    else -> onSave(name, principalValue, totalValue, chargesLabel, startDate, dueDate, notes)
+                    startDate == null || firstDueDate == null -> error = "Choose valid dates."
+                    monthlyRepayment && (count == null || count !in 2..60) -> error = "Choose between 2 and 60 monthly instalments."
+                    monthlyRepayment && count != null && count.toLong() > totalValue -> error = "Total repayment is too small for this number of instalments."
+                    firstDueDate.isBefore(startDate) -> error = "First instalment cannot be before the borrowing date."
+                    else -> {
+                        val savedCount = count ?: 1
+                        val finalDueDate = if (monthlyRepayment) firstDueDate.plusMonths(savedCount - 1L) else firstDueDate
+                        onSave(name, principalValue, totalValue, chargesLabel, startDate, finalDueDate, notes, savedCount, if (monthlyRepayment) firstDueDate else null)
+                    }
                 }
             }) { Text("Save") }
         },
