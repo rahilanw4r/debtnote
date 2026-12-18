@@ -18,8 +18,17 @@ class RoomLoanRepository @Inject constructor(
         require(loan.totalDueMinor >= loan.principalMinor) {
             "Total repayment cannot be lower than the principal amount."
         }
-        require(!loan.dueDate.isBefore(loan.startDate)) {
-            "Due date cannot be before the borrowing or lending date."
+        require(loan.installmentCount in 1..60) { "Installment count must be between 1 and 60." }
+        if (loan.installmentCount > 1) {
+            val firstDue = requireNotNull(loan.firstInstallmentDate) { "Choose the first instalment date." }
+            require(!firstDue.isBefore(loan.startDate)) { "First instalment cannot be before the borrowing or lending date." }
+            require(loan.dueDate == firstDue.plusMonths(loan.installmentCount - 1L)) {
+                "Final due date does not match the monthly repayment schedule."
+            }
+        } else {
+            require(!loan.dueDate.isBefore(loan.startDate)) {
+                "Due date cannot be before the borrowing or lending date."
+            }
         }
         return if (loan.id == 0L) loanDao.insert(loan) else {
             val paidMinor = loanDao.totalPaid(loan.id)
