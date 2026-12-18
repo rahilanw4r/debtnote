@@ -23,5 +23,6 @@ data class LoanEntity(
     val createdAt: Long,
     val updatedAt: Long,
     @ColumnInfo(defaultValue = "1") val installmentCount: Int = 1,
-    val firstInstallmentDate: LocalDate? = null
+    val firstInstallmentDate: LocalDate? = null,
+    val installmentPlan: String? = null
 )
