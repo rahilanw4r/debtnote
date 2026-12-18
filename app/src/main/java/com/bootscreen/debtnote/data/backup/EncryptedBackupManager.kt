@@ -49,6 +49,7 @@ class EncryptedBackupManager @Inject constructor(
                         out.writeLong(cursor.getLong(cursor.getColumnIndexOrThrow("updatedAt")))
                         out.writeInt(cursor.getInt(cursor.getColumnIndexOrThrow("installmentCount")))
                         out.writeNullable(cursor.getString(cursor.getColumnIndexOrThrow("firstInstallmentDate")))
+                        out.writeNullable(cursor.getString(cursor.getColumnIndexOrThrow("installmentPlan")))
                     }
                 }
                 db.query("SELECT * FROM payment ORDER BY id").use { cursor ->
@@ -61,6 +62,9 @@ class EncryptedBackupManager @Inject constructor(
                         out.writeNullable(cursor.getString(cursor.getColumnIndexOrThrow("note")))
                         out.writeLong(cursor.getLong(cursor.getColumnIndexOrThrow("createdAt")))
                         out.writeNullableLarge(cursor.getString(cursor.getColumnIndexOrThrow("receiptImageBase64")))
+                        val installmentIndex = cursor.getColumnIndexOrThrow("installmentNumber")
+                        out.writeBoolean(!cursor.isNull(installmentIndex))
+                        if (!cursor.isNull(installmentIndex)) out.writeInt(cursor.getInt(installmentIndex))
                     }
                 }
                 db.query("SELECT * FROM reminder_rule ORDER BY id").use { cursor ->
@@ -102,7 +106,8 @@ class EncryptedBackupManager @Inject constructor(
                 notes = input.readNullable(), reminderMode = input.readUTF(),
                 createdAt = input.readLong(), updatedAt = input.readLong(),
                 installmentCount = if (formatVersion >= 3) input.readInt() else 1,
-                firstInstallmentDate = if (formatVersion >= 3) input.readNullable() else null
+                firstInstallmentDate = if (formatVersion >= 3) input.readNullable() else null,
+                installmentPlan = if (formatVersion >= 4) input.readNullable() else null
             )
         }
         val payments = List(input.readCount()) {
@@ -113,7 +118,8 @@ class EncryptedBackupManager @Inject constructor(
             val note = input.readNullable()
             val createdAt = input.readLong()
             val receipt = if (formatVersion >= 2) input.readNullableLarge() else null
-            PaymentBackup(id, loanId, amount, paidOn, note, createdAt, receipt)
+            val installmentNumber = if (formatVersion >= 5 && input.readBoolean()) input.readInt() else null
+            PaymentBackup(id, loanId, amount, paidOn, note, createdAt, receipt, installmentNumber)
         }
         val rules = List(input.readCount()) {
             val id = input.readLong()
@@ -148,16 +154,16 @@ class EncryptedBackupManager @Inject constructor(
             db.execSQL("DELETE FROM loan")
             loans.forEach { loan ->
                 db.execSQL(
-                    "INSERT INTO loan (id,type,counterpartyName,principalMinor,totalDueMinor,chargesLabel,startDate,dueDate,notes,reminderMode,createdAt,updatedAt,installmentCount,firstInstallmentDate) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                    "INSERT INTO loan (id,type,counterpartyName,principalMinor,totalDueMinor,chargesLabel,startDate,dueDate,notes,reminderMode,createdAt,updatedAt,installmentCount,firstInstallmentDate,installmentPlan) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                     arrayOf(loan.id, loan.type, loan.name, loan.principal, loan.totalDue, loan.charges,
                         loan.startDate, loan.dueDate, loan.notes, loan.reminderMode, loan.createdAt, loan.updatedAt,
-                        loan.installmentCount, loan.firstInstallmentDate)
+                        loan.installmentCount, loan.firstInstallmentDate, loan.installmentPlan)
                 )
             }
             payments.forEach { payment ->
                 db.execSQL(
-                    "INSERT INTO payment (id,loanId,amountMinor,paidOn,note,createdAt,receiptImageBase64) VALUES (?,?,?,?,?,?,?)",
-                    arrayOf(payment.id, payment.loanId, payment.amount, payment.paidOn, payment.note, payment.createdAt, payment.receiptImageBase64)
+                    "INSERT INTO payment (id,loanId,amountMinor,paidOn,note,createdAt,receiptImageBase64,installmentNumber) VALUES (?,?,?,?,?,?,?,?)",
+                    arrayOf(payment.id, payment.loanId, payment.amount, payment.paidOn, payment.note, payment.createdAt, payment.receiptImageBase64, payment.installmentNumber)
                 )
             }
             rules.forEach { rule ->
@@ -221,11 +227,11 @@ class EncryptedBackupManager @Inject constructor(
         val id: Long, val type: String, val name: String, val principal: Long, val totalDue: Long,
         val charges: String?, val startDate: String, val dueDate: String, val notes: String?,
         val reminderMode: String, val createdAt: Long, val updatedAt: Long,
-        val installmentCount: Int, val firstInstallmentDate: String?
+        val installmentCount: Int, val firstInstallmentDate: String?, val installmentPlan: String?
     )
     private data class PaymentBackup(
         val id: Long, val loanId: Long, val amount: Long, val paidOn: String,
-        val note: String?, val createdAt: Long, val receiptImageBase64: String?
+        val note: String?, val createdAt: Long, val receiptImageBase64: String?, val installmentNumber: Int?
     )
     private data class RuleBackup(val id: Long, val loanId: Long?, val days: Int, val minute: Int, val enabled: Boolean)
 
@@ -243,7 +249,7 @@ class EncryptedBackupManager @Inject constructor(
     companion object {
         private const val MAGIC_TEXT = "DebtNoteBackup"
         private val MAGIC_HEADER = byteArrayOf(0x44, 0x4E, 0x42, 0x4B, 0x31)
-        private const val FORMAT_VERSION = 3
+        private const val FORMAT_VERSION = 5
         private const val MAX_RECEIPT_BYTES = 3 * 1024 * 1024
         private const val PBKDF2_ITERATIONS = 210_000
         private const val SALT_SIZE = 16
