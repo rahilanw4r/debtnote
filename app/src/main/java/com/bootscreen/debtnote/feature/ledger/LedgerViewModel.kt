@@ -111,7 +111,8 @@ class LedgerViewModel @Inject constructor(
                 reminderMode = existing?.reminderMode ?: ReminderMode.DEFAULT,
                 createdAt = existing?.createdAt ?: now, updatedAt = now,
                 installmentCount = installmentCount,
-                firstInstallmentDate = firstInstallmentDate
+                firstInstallmentDate = firstInstallmentDate,
+                installmentPlan = existing?.installmentPlan?.takeIf { existing.installmentCount == installmentCount }
             ))
             reminderScheduler.rescheduleAll()
         }
@@ -119,14 +120,38 @@ class LedgerViewModel @Inject constructor(
 
     fun observePayments(loanId: Long) = paymentRepository.observeForLoan(loanId)
 
-    fun recordPayment(loanId: Long, amountMinor: Long, paidOn: LocalDate, note: String?, existing: PaymentEntity? = null, receiptImageBase64: String? = existing?.receiptImageBase64) {
+    fun recordPayment(loanId: Long, amountMinor: Long, paidOn: LocalDate, note: String?, existing: PaymentEntity? = null, receiptImageBase64: String? = existing?.receiptImageBase64, installmentNumber: Int? = existing?.installmentNumber) {
         viewModelScope.launch {
             paymentRepository.save(PaymentEntity(
                 id = existing?.id ?: 0L, loanId = loanId, amountMinor = amountMinor,
                 paidOn = paidOn, note = note?.trim()?.takeIf(String::isNotEmpty),
                 createdAt = existing?.createdAt ?: clock.nowMillis(),
-                receiptImageBase64 = receiptImageBase64
+                receiptImageBase64 = receiptImageBase64, installmentNumber = installmentNumber
             ), existing?.id)
+            reminderScheduler.rescheduleAll()
+        }
+    }
+
+    fun updateInstallment(loan: LoanEntity, number: Int, amountMinor: Long, dueDate: LocalDate) {
+        viewModelScope.launch {
+            require(amountMinor > 0L) { "Instalment amount must be greater than zero." }
+            val payments = paymentRepository.observeForLoan(loan.id).first()
+            val paid = payments.sumOf { it.amountMinor }
+            val current = com.bootscreen.debtnote.domain.model.RepaymentSchedule.installments(loan, paid, payments)
+            require(number in 1..current.size)
+            val target = current[number - 1]
+            require(amountMinor >= target.paidMinor) { "Amount cannot be lower than the amount already paid." }
+            val revised = current.map { item ->
+                if (item.number == number) item.copy(amountMinor = amountMinor, dueDate = dueDate, remainingMinor = amountMinor - item.paidMinor) else item
+            }
+            val newTotal = revised.sumOf { it.amountMinor }
+            require(newTotal >= loan.principalMinor && newTotal >= paid) { "Total repayment cannot be lower than the principal or payments already recorded." }
+            repository.save(loan.copy(
+                totalDueMinor = newTotal,
+                dueDate = revised.last().dueDate,
+                installmentPlan = com.bootscreen.debtnote.domain.model.RepaymentSchedule.encode(revised),
+                updatedAt = clock.nowMillis()
+            ))
             reminderScheduler.rescheduleAll()
         }
     }
