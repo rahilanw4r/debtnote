@@ -100,7 +100,9 @@ class EncryptedBackupManager @Inject constructor(
                 principal = input.readLong(), totalDue = input.readLong(),
                 charges = input.readNullable(), startDate = input.readUTF(), dueDate = input.readUTF(),
                 notes = input.readNullable(), reminderMode = input.readUTF(),
-                createdAt = input.readLong(), updatedAt = input.readLong()
+                createdAt = input.readLong(), updatedAt = input.readLong(),
+                installmentCount = if (formatVersion >= 3) input.readInt() else 1,
+                firstInstallmentDate = if (formatVersion >= 3) input.readNullable() else null
             )
         }
         val payments = List(input.readCount()) {
