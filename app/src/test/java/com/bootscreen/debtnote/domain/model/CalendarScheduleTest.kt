@@ -52,7 +52,7 @@ class CalendarScheduleTest {
         assertFalse(CalendarSchedule.hasTypeOnDate(entries, date, LoanType.LENT))
     }
 
-    private fun scheduled(loan: LoanEntity) = ScheduledLoan(loan, loan.totalDueMinor)
+    private fun scheduled(loan: LoanEntity) = ScheduledLoan(loan, loan.totalDueMinor, loan.dueDate)
 
     private fun loan(id: Long, type: LoanType, total: Long, due: LocalDate) = LoanEntity(
         id = id, type = type, counterpartyName = "Person $id",
