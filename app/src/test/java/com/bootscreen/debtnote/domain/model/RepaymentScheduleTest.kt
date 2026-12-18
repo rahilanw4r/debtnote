@@ -31,6 +31,28 @@ class RepaymentScheduleTest {
         assertEquals(firstDue.plusMonths(1), RepaymentSchedule.nextDueDate(loan, 2_500))
     }
 
+
+    @Test fun customAmountsAndDatesArePreservedForEachMonth() {
+        val loan = loan(total = 12_500, count = 3).copy(
+            dueDate = firstDue.plusMonths(2),
+            installmentPlan = "3500@2027-01-04;4000@2027-02-10;5000@2027-03-04"
+        )
+        val schedule = RepaymentSchedule.installments(loan, 0)
+        assertEquals(listOf(3_500L, 4_000L, 5_000L), schedule.map { it.amountMinor })
+        assertEquals(listOf(firstDue, LocalDate.of(2027, 2, 10), firstDue.plusMonths(2)), schedule.map { it.dueDate })
+        assertEquals(12_500L, schedule.sumOf { it.amountMinor })
+    }
+
+    @Test fun customPlanRoundTripsThroughEncoder() {
+        val loan = loan(total = 12_500, count = 3)
+        val original = RepaymentSchedule.installments(loan, 0)
+        val encoded = RepaymentSchedule.encode(original.mapIndexed { index, item ->
+            item.copy(amountMinor = listOf(3_500L, 4_000L, 5_000L)[index])
+        })
+        val custom = loan.copy(installmentPlan = encoded)
+        assertEquals(listOf(3_500L, 4_000L, 5_000L), RepaymentSchedule.installments(custom, 0).map { it.amountMinor })
+    }
+
     @Test fun fullyPaidScheduleHasNoNextInstalment() {
         val loan = loan(total = 12_000, count = 6)
         assertNull(RepaymentSchedule.nextInstallment(loan, 12_000))
