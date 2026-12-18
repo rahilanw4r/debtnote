@@ -26,6 +26,23 @@ class BuildDashboardTest {
         assertEquals(2L, result.upcoming.single().loan.id)
     }
 
+    @Test fun monthlyLoanShowsNextInstalmentAmountAndDate() {
+        val firstDue = today.plusDays(5)
+        val monthly = loan(9, LoanType.BORROWED, 318_600, firstDue.plusMonths(5)).copy(
+            principalMinor = 205_000,
+            installmentCount = 6,
+            firstInstallmentDate = firstDue
+        )
+        val result = BuildDashboard.calculate(
+            listOf(monthly),
+            listOf(PaymentTotal(9, 53_100)),
+            today
+        )
+
+        assertEquals(firstDue.plusMonths(1), result.upcoming.single().nextDueDate)
+        assertEquals(53_100L, result.upcoming.single().nextDueAmountMinor)
+    }
+
     @Test fun excludesFullyPaidAndBeyondWindowFromUpcoming() {
         val loans = listOf(
             loan(1, LoanType.BORROWED, 10_000, today.plusDays(1)),
