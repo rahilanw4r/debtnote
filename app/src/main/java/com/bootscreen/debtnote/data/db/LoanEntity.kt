@@ -1,5 +1,6 @@
 package com.bootscreen.debtnote.data.db
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.PrimaryKey
 import java.time.LocalDate
@@ -20,5 +21,7 @@ data class LoanEntity(
     val notes: String? = null,
     val reminderMode: ReminderMode = ReminderMode.DEFAULT,
     val createdAt: Long,
-    val updatedAt: Long
+    val updatedAt: Long,
+    @ColumnInfo(defaultValue = "1") val installmentCount: Int = 1,
+    val firstInstallmentDate: LocalDate? = null
 )
