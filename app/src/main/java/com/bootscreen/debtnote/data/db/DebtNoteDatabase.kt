@@ -6,7 +6,7 @@ import androidx.room.TypeConverters
 
 @Database(
     entities = [AppMetadataEntity::class, LoanEntity::class, PaymentEntity::class, ReminderRuleEntity::class],
-    version = 6,
+    version = 8,
     exportSchema = true
 )
 @TypeConverters(Converters::class)
