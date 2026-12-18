@@ -97,7 +97,8 @@ class LedgerViewModel @Inject constructor(
     fun save(
         existing: LoanEntity?, type: LoanType, name: String, principalMinor: Long,
         totalDueMinor: Long, chargesLabel: String?, startDate: LocalDate,
-        dueDate: LocalDate, notes: String?
+        dueDate: LocalDate, notes: String?, installmentCount: Int = 1,
+        firstInstallmentDate: LocalDate? = null
     ) {
         viewModelScope.launch {
             val now = clock.nowMillis()
@@ -108,7 +109,9 @@ class LedgerViewModel @Inject constructor(
                 startDate = startDate, dueDate = dueDate,
                 notes = notes?.trim()?.takeIf(String::isNotEmpty),
                 reminderMode = existing?.reminderMode ?: ReminderMode.DEFAULT,
-                createdAt = existing?.createdAt ?: now, updatedAt = now
+                createdAt = existing?.createdAt ?: now, updatedAt = now,
+                installmentCount = installmentCount,
+                firstInstallmentDate = firstInstallmentDate
             ))
             reminderScheduler.rescheduleAll()
         }
