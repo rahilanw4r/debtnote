@@ -23,13 +23,14 @@ enum class TimelineGroup(val title: String) {
 object CalendarSchedule {
     fun activeEntries(loans: List<LoanEntity>, paymentTotals: List<PaymentTotal>): List<ScheduledLoan> {
         val paidByLoan = paymentTotals.associate { it.loanId to it.paidMinor }
-        return loans.mapNotNull { loan ->
+        return loans.flatMap { loan ->
             val paid = paidByLoan[loan.id] ?: 0L
             require(loan.totalDueMinor > 0L && paid in 0L..loan.totalDueMinor) {
                 "Payment totals must be within the loan's total due."
             }
-            val next = RepaymentSchedule.nextInstallment(loan, paid)
-            if (next == null) null else ScheduledLoan(loan, next.remainingMinor, next.dueDate)
+            RepaymentSchedule.installments(loan, paid)
+                .filter { it.remainingMinor > 0L }
+                .map { installment -> ScheduledLoan(loan, installment.remainingMinor, installment.dueDate) }
         }
     }
 
