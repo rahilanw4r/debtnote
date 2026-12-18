@@ -37,9 +37,10 @@ object ReminderPlan {
             ReminderMode.CUSTOM -> customRules
         }.filter { it.enabled && it.daysBefore in 0..30 && it.minuteOfDay in 0..1439 }
 
+        val dueDate = RepaymentSchedule.nextDueDate(loan, paidMinor)
         val now = Instant.ofEpochMilli(nowMillis)
         val planned = rules.mapNotNull { rule ->
-            val date = loan.dueDate.minusDays(rule.daysBefore.toLong())
+            val date = dueDate.minusDays(rule.daysBefore.toLong())
             val time = LocalDateTime.of(date, java.time.LocalTime.of(rule.minuteOfDay / 60, rule.minuteOfDay % 60))
             val trigger = time.atZone(zone).toInstant().toEpochMilli()
             if (trigger > nowMillis) PlannedReminder(loan.id, trigger, rule.daysBefore) else null
@@ -47,9 +48,9 @@ object ReminderPlan {
 
         if (overdueEveryDays != null && overdueEveryDays in setOf(1, 2, 7) && overdueLimit > 0) {
             val today = now.atZone(zone).toLocalDate()
-            if (loan.dueDate.isBefore(today)) {
+            if (dueDate.isBefore(today)) {
                 val interval = overdueEveryDays.toLong()
-                val firstNudgeDate = loan.dueDate.plusDays(1)
+                val firstNudgeDate = dueDate.plusDays(1)
                 val daysSinceFirstNudge = java.time.temporal.ChronoUnit.DAYS
                     .between(firstNudgeDate, today)
                     .coerceAtLeast(0L)
