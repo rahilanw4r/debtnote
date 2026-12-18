@@ -12,6 +12,7 @@ data class PaymentEntity(
  val paidOn: LocalDate,
  val note: String? = null,
  val createdAt: Long,
- val receiptImageBase64: String? = null
+ val receiptImageBase64: String? = null,
+ val installmentNumber: Int? = null
 )
 data class PaymentTotal(val loanId: Long, val paidMinor: Long)
