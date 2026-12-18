@@ -48,15 +48,15 @@ class AlarmReceiver : BroadcastReceiver() {
                 val overdue = intent.getBooleanExtra(ReminderScheduler.EXTRA_OVERDUE, false)
                 val nextInstallment = RepaymentSchedule.nextInstallment(loan, paid)
                 val installmentPrefix = if (loan.installmentCount > 1 && nextInstallment != null) {
-                    "Instalment ${nextInstallment.number}/${loan.installmentCount} · ${MoneyFormatter.format(Money(nextInstallment.remainingMinor))} for "
+                    "Instalment ${nextInstallment.number} of ${loan.installmentCount} · ${MoneyFormatter.format(Money(nextInstallment.remainingMinor))}. "
                 } else ""
                 val text = if (overdue) {
-                    if (loan.type == LoanType.BORROWED) "${installmentPrefix}repayment to ${loan.counterpartyName} is overdue."
-                    else "${installmentPrefix}${loan.counterpartyName} has not returned the money yet."
+                    if (loan.type == LoanType.BORROWED) "${installmentPrefix}Payment to ${loan.counterpartyName} is overdue."
+                    else "${installmentPrefix}Expected payment from ${loan.counterpartyName} is overdue."
                 } else if (loan.type == LoanType.BORROWED) {
-                    "${installmentPrefix}repayment to ${loan.counterpartyName} is due ${duePhrase(days)}."
+                    "${installmentPrefix}Payment to ${loan.counterpartyName} is due ${duePhrase(days)}."
                 } else {
-                    "${installmentPrefix}${loan.counterpartyName} is expected to return the money ${duePhrase(days)}."
+                    "${installmentPrefix}Expected payment from ${loan.counterpartyName} is due ${duePhrase(days)}."
                 }
                 val openIntent = Intent(context, MainActivity::class.java).apply {
                     flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
