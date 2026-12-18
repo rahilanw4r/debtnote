@@ -19,6 +19,15 @@ class RoomLoanRepository @Inject constructor(
             "Total repayment cannot be lower than the principal amount."
         }
         require(loan.installmentCount in 1..60) { "Installment count must be between 1 and 60." }
+        loan.installmentPlan?.let { encoded ->
+            val values = encoded.split(";").filter(String::isNotBlank).map { part ->
+                val pieces = part.split("@", limit = 2)
+                require(pieces.size == 2)
+                pieces[0].toLong().also { require(it > 0L) }
+                java.time.LocalDate.parse(pieces[1])
+            }
+            require(values.size == loan.installmentCount) { "Every instalment must have a valid amount and due date." }
+        }
         if (loan.installmentCount > 1) {
             val firstDue = requireNotNull(loan.firstInstallmentDate) { "Choose the first instalment date." }
             require(!firstDue.isBefore(loan.startDate)) { "First instalment cannot be before the borrowing or lending date." }
