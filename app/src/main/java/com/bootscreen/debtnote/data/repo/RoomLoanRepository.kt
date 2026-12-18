@@ -26,7 +26,9 @@ class RoomLoanRepository @Inject constructor(
                 pieces[0].toLong().also { require(it > 0L) }
                 java.time.LocalDate.parse(pieces[1])
             }
-            require(values.size == loan.installmentCount) { "Every instalment must have a valid amount and due date." }
+            require(values.size == loan.installmentCount && values.sum() == loan.totalDueMinor) {
+                "Instalment amounts must add up to the total repayment."
+            }
         }
         if (loan.installmentCount > 1) {
             val firstDue = requireNotNull(loan.firstInstallmentDate) { "Choose the first instalment date." }
