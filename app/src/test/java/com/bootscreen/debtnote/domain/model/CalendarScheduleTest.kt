@@ -31,6 +31,20 @@ class CalendarScheduleTest {
         assertEquals(7_500L, entries.single().outstandingMinor)
     }
 
+    @Test fun calendarIncludesEachUnpaidMonthlyInstalment() {
+        val firstDue = today.plusDays(2)
+        val monthly = loan(9, LoanType.BORROWED, 6_000, firstDue.plusMonths(5)).copy(
+            installmentCount = 6,
+            firstInstallmentDate = firstDue
+        )
+        val entries = CalendarSchedule.activeEntries(listOf(monthly), emptyList())
+
+        assertEquals(6, entries.size)
+        assertEquals(firstDue, entries.first().dueDate)
+        assertEquals(firstDue.plusMonths(5), entries.last().dueDate)
+        assertEquals(1_000L, entries.first().outstandingMinor)
+    }
+
     @Test fun timelineGroupsOverdueTodayThisWeekAndLater() {
         val entries = listOf(
             scheduled(loan(1, LoanType.BORROWED, 1_000, today.minusDays(1))),
