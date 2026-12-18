@@ -8,7 +8,9 @@ import java.time.LocalDate
 data class DashboardEntry(
     val loan: LoanEntity,
     val paidMinor: Long,
-    val outstandingMinor: Long
+    val outstandingMinor: Long,
+    val nextDueDate: LocalDate,
+    val nextDueAmountMinor: Long
 )
 
 data class DashboardSummary(
@@ -38,21 +40,26 @@ object BuildDashboard {
             require(loan.totalDueMinor > 0L && paid in 0L..loan.totalDueMinor) {
                 "Payment totals must be within the loan's total due."
             }
-            DashboardEntry(loan, paid, loan.totalDueMinor - paid)
+            val next = RepaymentSchedule.nextInstallment(loan, paid)
+            DashboardEntry(
+                loan, paid, loan.totalDueMinor - paid,
+                next?.dueDate ?: loan.dueDate,
+                next?.remainingMinor ?: 0L
+            )
         }
         fun sum(values: Iterable<Long>): Long =
             values.fold(0L) { total, value -> Math.addExact(total, value) }
 
         val borrowed = entries.filter { it.loan.type == LoanType.BORROWED }
         val lent = entries.filter { it.loan.type == LoanType.LENT }
-        val overdue = entries.filter { it.outstandingMinor > 0L && it.loan.dueDate.isBefore(today) }
+        val overdue = entries.filter { it.outstandingMinor > 0L && it.nextDueDate.isBefore(today) }
         val upcoming = entries
             .filter {
                 it.outstandingMinor > 0L &&
-                    !it.loan.dueDate.isBefore(today) &&
-                    !it.loan.dueDate.isAfter(today.plusDays(upcomingDays))
+                    !it.nextDueDate.isBefore(today) &&
+                    !it.nextDueDate.isAfter(today.plusDays(upcomingDays))
             }
-            .sortedWith(compareBy<DashboardEntry> { it.loan.dueDate }.thenBy { it.loan.counterpartyName.lowercase() })
+            .sortedWith(compareBy<DashboardEntry> { it.nextDueDate }.thenBy { it.loan.counterpartyName.lowercase() })
             .take(upcomingLimit)
 
         val borrowedOutstanding = sum(borrowed.map { it.outstandingMinor })
