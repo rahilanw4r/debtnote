@@ -76,6 +76,24 @@ class ReminderPlanTest {
         )
     }
 
+    @Test fun monthlyReminderMovesToNextUnpaidInstalmentAfterPayment() {
+        val firstDue = LocalDate.parse("2027-01-20")
+        val monthlyLoan = loan.copy(
+            totalDueMinor = 600_000,
+            dueDate = firstDue.plusMonths(5),
+            installmentCount = 6,
+            firstInstallmentDate = firstDue
+        )
+        val rule = ReminderRuleEntity(loanId = null, daysBefore = 0, minuteOfDay = 540)
+        val now = LocalDate.parse("2027-01-01").atStartOfDay(zone).toInstant().toEpochMilli()
+
+        val result = ReminderPlan.build(monthlyLoan, 100_000, listOf(rule), emptyList(), now, zone)
+
+        assertEquals(1, result.size)
+        assertEquals(20, java.time.Instant.ofEpochMilli(result.single().triggerAtMillis).atZone(zone).dayOfMonth)
+        assertEquals(2, java.time.Instant.ofEpochMilli(result.single().triggerAtMillis).atZone(zone).monthValue)
+    }
+
     @Test fun overdueNudgesAreCappedAndScheduledForFutureDays() {
         val overdue = loan.copy(dueDate = LocalDate.parse("2026-12-10"))
         val now = LocalDate.parse("2026-12-11").atTime(8, 0).atZone(zone).toInstant().toEpochMilli()
