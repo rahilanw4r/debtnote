@@ -385,7 +385,7 @@ private fun LoanCard(
 
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    if (loan.installmentCount > 1) "Next instalment · Total ${MoneyFormatter.format(Money(loan.totalDueMinor))}" else "Total ${MoneyFormatter.format(Money(loan.totalDueMinor))}",
+                    if (loan.installmentCount > 1) "Outstanding ${MoneyFormatter.format(Money(outstanding))}" else "Total ${MoneyFormatter.format(Money(loan.totalDueMinor))}",
                     style = MaterialTheme.typography.bodySmall.tabular,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -807,7 +807,7 @@ fun LoanDetailsDialog(
                                 }) { Icon(Icons.Outlined.Share, contentDescription = "Share repayment schedule") }
                             }
                             Text(
-                                "${currentLoan.installmentCount} instalments · ${MoneyFormatter.format(Money(schedule.first().amountMinor))} approx. per month",
+                                "${currentLoan.installmentCount} scheduled instalments · amounts may vary",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -844,9 +844,12 @@ fun LoanDetailsDialog(
                                     if (item.remainingMinor > 0L) {
                                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                                             TextButton(onClick = { editingInstallment = item }) { Text("Edit") }
-                                            TextButton(onClick = {
-                                                viewModel.recordPayment(currentLoan.id, item.remainingMinor, today, "Instalment ${item.number} marked paid", installmentNumber = item.number)
-                                            }) { Text("Mark paid") }
+                                            TextButton(
+                                                enabled = item.number == next?.number,
+                                                onClick = {
+                                                    viewModel.recordPayment(currentLoan.id, item.remainingMinor, today, "Instalment ${item.number} marked paid")
+                                                }
+                                            ) { Text(if (item.number == next?.number) "Mark paid" else "Complete earlier instalments first") }
                                         }
                                     }
                                 }
