@@ -519,7 +519,7 @@ private fun ScheduleEntryCard(entry: ScheduledLoan, onClick: () -> Unit) {
                 )
                 Text(
                     (if (isBorrowed) "You pay" else "You receive") + " · " +
-                        entry.loan.dueDate.format(DateTimeFormatter.ofPattern("d MMM yyyy")),
+                        entry.dueDate.format(DateTimeFormatter.ofPattern("d MMM yyyy")),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
