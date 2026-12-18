@@ -47,6 +47,8 @@ class EncryptedBackupManager @Inject constructor(
                         out.writeUTF(cursor.getString(cursor.getColumnIndexOrThrow("reminderMode")))
                         out.writeLong(cursor.getLong(cursor.getColumnIndexOrThrow("createdAt")))
                         out.writeLong(cursor.getLong(cursor.getColumnIndexOrThrow("updatedAt")))
+                        out.writeInt(cursor.getInt(cursor.getColumnIndexOrThrow("installmentCount")))
+                        out.writeNullable(cursor.getString(cursor.getColumnIndexOrThrow("firstInstallmentDate")))
                     }
                 }
                 db.query("SELECT * FROM payment ORDER BY id").use { cursor ->
@@ -120,7 +122,9 @@ class EncryptedBackupManager @Inject constructor(
         val loanIds = loans.mapTo(hashSetOf()) { it.id }
         require(loanIds.size == loans.size && loans.all {
             it.id > 0 && it.principal > 0 && it.totalDue >= it.principal &&
-                runCatching { LoanType.valueOf(it.type); ReminderMode.valueOf(it.reminderMode); LocalDate.parse(it.startDate); LocalDate.parse(it.dueDate) }.isSuccess
+                it.installmentCount in 1..60 &&
+                (it.installmentCount == 1 || it.firstInstallmentDate != null) &&
+                runCatching { LoanType.valueOf(it.type); ReminderMode.valueOf(it.reminderMode); LocalDate.parse(it.startDate); LocalDate.parse(it.dueDate); it.firstInstallmentDate?.let(LocalDate::parse) }.isSuccess
         }) { "Backup contains invalid loan data." }
         require(payments.map { it.id }.toSet().size == payments.size && payments.all { p ->
             p.id > 0 && p.loanId in loanIds && p.amount > 0 && runCatching { LocalDate.parse(p.paidOn) }.isSuccess
@@ -142,9 +146,10 @@ class EncryptedBackupManager @Inject constructor(
             db.execSQL("DELETE FROM loan")
             loans.forEach { loan ->
                 db.execSQL(
-                    "INSERT INTO loan (id,type,counterpartyName,principalMinor,totalDueMinor,chargesLabel,startDate,dueDate,notes,reminderMode,createdAt,updatedAt) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+                    "INSERT INTO loan (id,type,counterpartyName,principalMinor,totalDueMinor,chargesLabel,startDate,dueDate,notes,reminderMode,createdAt,updatedAt,installmentCount,firstInstallmentDate) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                     arrayOf(loan.id, loan.type, loan.name, loan.principal, loan.totalDue, loan.charges,
-                        loan.startDate, loan.dueDate, loan.notes, loan.reminderMode, loan.createdAt, loan.updatedAt)
+                        loan.startDate, loan.dueDate, loan.notes, loan.reminderMode, loan.createdAt, loan.updatedAt,
+                        loan.installmentCount, loan.firstInstallmentDate)
                 )
             }
             payments.forEach { payment ->
@@ -213,7 +218,8 @@ class EncryptedBackupManager @Inject constructor(
     private data class LoanBackup(
         val id: Long, val type: String, val name: String, val principal: Long, val totalDue: Long,
         val charges: String?, val startDate: String, val dueDate: String, val notes: String?,
-        val reminderMode: String, val createdAt: Long, val updatedAt: Long
+        val reminderMode: String, val createdAt: Long, val updatedAt: Long,
+        val installmentCount: Int, val firstInstallmentDate: String?
     )
     private data class PaymentBackup(
         val id: Long, val loanId: Long, val amount: Long, val paidOn: String,
@@ -235,7 +241,7 @@ class EncryptedBackupManager @Inject constructor(
     companion object {
         private const val MAGIC_TEXT = "DebtNoteBackup"
         private val MAGIC_HEADER = byteArrayOf(0x44, 0x4E, 0x42, 0x4B, 0x31)
-        private const val FORMAT_VERSION = 2
+        private const val FORMAT_VERSION = 3
         private const val MAX_RECEIPT_BYTES = 3 * 1024 * 1024
         private const val PBKDF2_ITERATIONS = 210_000
         private const val SALT_SIZE = 16
