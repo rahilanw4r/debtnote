@@ -473,7 +473,7 @@ private fun LoanFormDialog(
     var total by remember(existing?.id) { mutableStateOf(existing?.let { amountText(if (it.installmentCount > 1) it.totalDueMinor / it.installmentCount else it.totalDueMinor) }.orEmpty()) }
     var chargesLabel by remember(existing?.id) { mutableStateOf(existing?.chargesLabel.orEmpty()) }
     var start by remember(existing?.id, today) { mutableStateOf(existing?.startDate?.toString() ?: today.toString()) }
-    var due by remember(existing?.id, today) { mutableStateOf((existing?.firstInstallmentDate ?: existing?.dueDate ?: today.plusMonths(1)).toString()) }
+    var due by remember(existing?.id, today) { mutableStateOf((existing?.firstInstallmentDate ?: existing?.dueDate ?: today).toString()) }
     var monthlyRepayment by remember(existing?.id) { mutableStateOf((existing?.installmentCount ?: 1) > 1) }
     var installmentCount by remember(existing?.id) { mutableStateOf((existing?.installmentCount ?: 6).toString()) }
     var notes by remember(existing?.id) { mutableStateOf(existing?.notes.orEmpty()) }
@@ -541,7 +541,18 @@ private fun LoanFormDialog(
                         Text("Monthly instalments", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
                         Text("Split the total into scheduled monthly payments.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    Switch(checked = monthlyRepayment, onCheckedChange = { monthlyRepayment = it; error = null })
+                    Switch(
+                        checked = monthlyRepayment,
+                        onCheckedChange = { enabled ->
+                            monthlyRepayment = enabled
+                            error = null
+                            if (enabled) {
+                                val startDate = runCatching { LocalDate.parse(start) }.getOrDefault(today)
+                                val selectedDue = runCatching { LocalDate.parse(due) }.getOrDefault(today)
+                                if (!selectedDue.isAfter(startDate)) due = startDate.plusMonths(1).toString()
+                            }
+                        }
+                    )
                 }
                 if (monthlyRepayment) {
                     OutlinedTextField(
