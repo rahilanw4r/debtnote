@@ -229,6 +229,7 @@ fun LedgerScreen(
                             loan = loan,
                             status = snapshot.status,
                             outstanding = snapshot.outstandingMinor,
+                            nextDueAmount = RepaymentSchedule.nextInstallment(loan, paymentTotals.firstOrNull { it.loanId == loan.id }?.paidMinor ?: 0L)?.remainingMinor ?: 0L,
                             progress = snapshot.progress,
                             today = today,
                             dueDate = RepaymentSchedule.nextDueDate(loan, paymentTotals.firstOrNull { it.loanId == loan.id }?.paidMinor ?: 0L),
@@ -319,6 +320,7 @@ private fun LoanCard(
     loan: LoanEntity,
     status: LoanStatus,
     outstanding: Long,
+    nextDueAmount: Long,
     progress: Float,
     today: LocalDate,
     dueDate: LocalDate,
@@ -376,14 +378,14 @@ private fun LoanCard(
             }
 
             Text(
-                MoneyFormatter.format(Money(outstanding)),
+                MoneyFormatter.format(Money(if (loan.installmentCount > 1) nextDueAmount else outstanding)),
                 style = MaterialTheme.typography.headlineSmall.tabular,
                 fontWeight = FontWeight.Bold
             )
 
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    "Total ${MoneyFormatter.format(Money(loan.totalDueMinor))}",
+                    if (loan.installmentCount > 1) "Next instalment · Total ${MoneyFormatter.format(Money(loan.totalDueMinor))}" else "Total ${MoneyFormatter.format(Money(loan.totalDueMinor))}",
                     style = MaterialTheme.typography.bodySmall.tabular,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -567,7 +569,7 @@ private fun LoanFormDialog(
                     )
                 }
                 DatePickerField(
-                    label = if (monthlyRepayment) "First instalment due date" else "Repayment due date",
+                    label = if (monthlyRepayment) "Instalment due date" else "Repayment due date",
                     date = runCatching { LocalDate.parse(due) }.getOrDefault(today),
                     onDateSelected = { due = it.toString(); error = null }
                 )
@@ -740,6 +742,8 @@ fun LoanDetailsDialog(
     var deleting by remember { mutableStateOf<PaymentEntity?>(null) }
     var previewAttachedReceipt by remember { mutableStateOf<String?>(null) }
     var generatedReceiptPayment by remember { mutableStateOf<PaymentEntity?>(null) }
+    var editingInstallment by remember { mutableStateOf<com.bootscreen.debtnote.domain.model.ScheduledInstallment?>(null) }
+    val context = LocalContext.current
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -771,14 +775,37 @@ fun LoanDetailsDialog(
                 }
 
                 if (currentLoan.installmentCount > 1) {
-                    val schedule = RepaymentSchedule.installments(currentLoan, paid)
+                    val schedule = RepaymentSchedule.installments(currentLoan, paid, payments)
                     val next = schedule.firstOrNull { it.remainingMinor > 0L }
                     DebtNoteCard(cornerRadius = 14.dp) {
                         Column(
                             Modifier.fillMaxWidth().padding(14.dp),
                             verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            Text("Monthly repayment schedule", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text("Monthly repayment schedule", modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                                IconButton(onClick = {
+                                    val shareText = buildString {
+                                        appendLine("Repayment schedule · ${currentLoan.counterpartyName}")
+                                        appendLine("Total: ${MoneyFormatter.format(Money(currentLoan.totalDueMinor))}")
+                                        schedule.forEach { item ->
+                                            val state = when {
+                                                item.remainingMinor == 0L -> "Paid"
+                                                item.paidMinor > 0L -> "Part-paid"
+                                                item.dueDate.isBefore(today) -> "Overdue"
+                                                else -> "Upcoming"
+                                            }
+                                            appendLine("Instalment ${item.number}: ${MoneyFormatter.format(Money(item.amountMinor))} · ${item.dueDate.format(DateTimeFormatter.ofPattern("d MMM yyyy"))} · $state")
+                                        }
+                                    }
+                                    val send = Intent(Intent.ACTION_SEND).apply {
+                                        type = "text/plain"
+                                        putExtra(Intent.EXTRA_SUBJECT, "Repayment schedule · ${currentLoan.counterpartyName}")
+                                        putExtra(Intent.EXTRA_TEXT, shareText)
+                                    }
+                                    context.startActivity(Intent.createChooser(send, "Share repayment schedule"))
+                                }) { Icon(Icons.Outlined.Share, contentDescription = "Share repayment schedule") }
+                            }
                             Text(
                                 "${currentLoan.installmentCount} instalments · ${MoneyFormatter.format(Money(schedule.first().amountMinor))} approx. per month",
                                 style = MaterialTheme.typography.bodySmall,
@@ -793,35 +820,34 @@ fun LoanDetailsDialog(
                                 )
                             }
                             schedule.forEach { item ->
-                                Row(
-                                    Modifier.fillMaxWidth(),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Column(Modifier.weight(1f)) {
-                                        Text("Instalment ${item.number}", style = MaterialTheme.typography.bodyMedium)
-                                        Text(
-                                            item.dueDate.format(DateTimeFormatter.ofPattern("d MMM yyyy")),
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
+                                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                        Column(Modifier.weight(1f)) {
+                                            Text("Instalment ${item.number}", style = MaterialTheme.typography.bodyMedium)
+                                            Text(item.dueDate.format(DateTimeFormatter.ofPattern("d MMM yyyy")), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        }
+                                        Column(horizontalAlignment = Alignment.End) {
+                                            Text(MoneyFormatter.format(Money(item.amountMinor)), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                                            Text(
+                                                when {
+                                                    item.remainingMinor == 0L -> "Paid"
+                                                    item.paidMinor > 0L -> "Part-paid · ${MoneyFormatter.format(Money(item.remainingMinor))} left"
+                                                    item.dueDate.isBefore(today) -> "Overdue"
+                                                    item.dueDate == today -> "Due today"
+                                                    else -> "Upcoming"
+                                                },
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = if (item.remainingMinor == 0L) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
                                     }
-                                    Column(horizontalAlignment = Alignment.End) {
-                                        Text(
-                                            MoneyFormatter.format(Money(item.amountMinor)),
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            fontWeight = FontWeight.Medium
-                                        )
-                                        Text(
-                                            when {
-                                                item.remainingMinor == 0L -> "Paid"
-                                                item.paidMinor > 0L -> "Part-paid · ${MoneyFormatter.format(Money(item.remainingMinor))} left"
-                                                item.dueDate.isBefore(today) -> "Overdue"
-                                                item.dueDate == today -> "Due today"
-                                                else -> "Upcoming"
-                                            },
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = if (item.remainingMinor == 0L) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
+                                    if (item.remainingMinor > 0L) {
+                                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                                            TextButton(onClick = { editingInstallment = item }) { Text("Edit") }
+                                            TextButton(onClick = {
+                                                viewModel.recordPayment(currentLoan.id, item.remainingMinor, today, "Instalment ${item.number} marked paid", installmentNumber = item.number)
+                                            }) { Text("Mark paid") }
+                                        }
                                     }
                                 }
                                 if (item.number != schedule.size) {
@@ -938,6 +964,16 @@ fun LoanDetailsDialog(
         confirmButton = { TextButton(onClick = onDismiss) { Text("Close") } }
     )
 
+    editingInstallment?.let { item ->
+        InstallmentEditDialog(
+            installment = item,
+            onDismiss = { editingInstallment = null },
+            onSave = { amount, date ->
+                viewModel.updateInstallment(currentLoan, item.number, amount, date)
+                editingInstallment = null
+            }
+        )
+    }
     if (showReminderSettings) {
         LoanReminderSettingsDialog(currentLoan, viewModel) { showReminderSettings = false }
     }
@@ -975,6 +1011,40 @@ fun LoanDetailsDialog(
             onDismiss = { generatedReceiptPayment = null }
         )
     }
+}
+
+@Composable
+private fun InstallmentEditDialog(
+    installment: com.bootscreen.debtnote.domain.model.ScheduledInstallment,
+    onDismiss: () -> Unit,
+    onSave: (Long, LocalDate) -> Unit
+) {
+    var amount by remember(installment.number) { mutableStateOf(amountText(installment.amountMinor)) }
+    var dueDate by remember(installment.number) { mutableStateOf(installment.dueDate) }
+    var error by remember { mutableStateOf<String?>(null) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Edit instalment ${installment.number}") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedTextField(value = amount, onValueChange = { amount = it; error = null }, label = { Text("Instalment amount (₹)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true, modifier = Modifier.fillMaxWidth())
+                DatePickerField("Instalment due date", dueDate, { dueDate = it })
+                Text("Already paid: ${MoneyFormatter.format(Money(installment.paidMinor))}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                val value = MoneyFormatter.parse(amount)?.minorUnits
+                when {
+                    value == null || value <= 0L -> error = "Enter a valid amount."
+                    value < installment.paidMinor -> error = "Amount cannot be below the amount already paid."
+                    else -> onSave(value, dueDate)
+                }
+            }) { Text("Save") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
+    )
 }
 
 @Composable
