@@ -34,8 +34,10 @@ class RoomLoanRepository @Inject constructor(
         if (loan.installmentCount > 1) {
             val firstDue = requireNotNull(loan.firstInstallmentDate) { "Choose the first instalment date." }
             require(!firstDue.isBefore(loan.startDate)) { "First instalment cannot be before the borrowing or lending date." }
-            require(loan.dueDate == firstDue.plusMonths(loan.installmentCount - 1L)) {
-                "Final due date does not match the monthly repayment schedule."
+            if (loan.installmentPlan == null) {
+                require(loan.dueDate == firstDue.plusMonths(loan.installmentCount - 1L)) {
+                    "Final due date does not match the monthly repayment schedule."
+                }
             }
         } else {
             require(!loan.dueDate.isBefore(loan.startDate)) {
