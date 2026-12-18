@@ -9,7 +9,8 @@ import java.time.YearMonth
 
 data class ScheduledLoan(
     val loan: LoanEntity,
-    val outstandingMinor: Long
+    val outstandingMinor: Long,
+    val dueDate: LocalDate
 )
 
 enum class TimelineGroup(val title: String) {
@@ -43,13 +44,13 @@ object CalendarSchedule {
     }
 
     fun entriesForDate(entries: List<ScheduledLoan>, date: LocalDate): List<ScheduledLoan> =
-        entries.filter { it.loan.dueDate == date }
+        entries.filter { it.dueDate == date }
             .sortedWith(compareBy<ScheduledLoan> { it.loan.type }.thenBy { it.loan.counterpartyName.lowercase() })
 
     fun timelineGroups(entries: List<ScheduledLoan>, today: LocalDate): Map<TimelineGroup, List<ScheduledLoan>> {
         val grouped = TimelineGroup.entries.associateWith { mutableListOf<ScheduledLoan>() }
         entries.forEach { entry ->
-            val due = entry.loan.dueDate
+            val due = entry.dueDate
             val group = when {
                 due.isBefore(today) -> TimelineGroup.OVERDUE
                 due == today -> TimelineGroup.TODAY
@@ -59,7 +60,7 @@ object CalendarSchedule {
             grouped.getValue(group).add(entry)
         }
         return grouped.mapValues { (_, items) ->
-            items.sortedWith(compareBy<ScheduledLoan> { it.loan.dueDate }.thenBy { it.loan.counterpartyName.lowercase() })
+            items.sortedWith(compareBy<ScheduledLoan> { it.dueDate }.thenBy { it.loan.counterpartyName.lowercase() })
         }
     }
 
