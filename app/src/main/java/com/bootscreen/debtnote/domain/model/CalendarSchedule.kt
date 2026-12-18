@@ -28,8 +28,8 @@ object CalendarSchedule {
             require(loan.totalDueMinor > 0L && paid in 0L..loan.totalDueMinor) {
                 "Payment totals must be within the loan's total due."
             }
-            val outstanding = loan.totalDueMinor - paid
-            if (outstanding == 0L) null else ScheduledLoan(loan, outstanding)
+            val next = RepaymentSchedule.nextInstallment(loan, paid)
+            if (next == null) null else ScheduledLoan(loan, next.remainingMinor, next.dueDate)
         }
     }
 
@@ -65,5 +65,5 @@ object CalendarSchedule {
     }
 
     fun hasTypeOnDate(entries: List<ScheduledLoan>, date: LocalDate, type: LoanType): Boolean =
-        entries.any { it.loan.dueDate == date && it.loan.type == type }
+        entries.any { it.dueDate == date && it.loan.type == type }
 }
