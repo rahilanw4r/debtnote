@@ -602,7 +602,7 @@ private fun LoanFormDialog(
             TextButton(onClick = {
                 val principalValue = MoneyFormatter.parse(principal)?.minorUnits
                 val enteredTotal = MoneyFormatter.parse(total.ifBlank { if (monthlyRepayment) "" else principal })?.minorUnits
-                val firstDueDate = runCatching { LocalDate.parse(start.trim()) }.getOrNull()
+                val startDate = runCatching { LocalDate.parse(start.trim()) }.getOrNull()
                 val firstDueDate = runCatching { LocalDate.parse(due.trim()) }.getOrNull()
                 val count = if (monthlyRepayment) installmentCount.toIntOrNull() else 1
                 val totalValue = if (monthlyRepayment && enteredTotal != null && count != null) {
