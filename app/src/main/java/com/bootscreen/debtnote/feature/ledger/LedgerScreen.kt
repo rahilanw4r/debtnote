@@ -751,6 +751,68 @@ fun LoanDetailsDialog(
                     }
                 }
 
+                if (currentLoan.installmentCount > 1) {
+                    val schedule = RepaymentSchedule.installments(currentLoan, paid)
+                    val next = schedule.firstOrNull { it.remainingMinor > 0L }
+                    DebtNoteCard(cornerRadius = 14.dp) {
+                        Column(
+                            Modifier.fillMaxWidth().padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Text("Monthly repayment schedule", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                            Text(
+                                "${currentLoan.installmentCount} instalments · ${MoneyFormatter.format(Money(schedule.first().amountMinor))} approx. per month",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            next?.let {
+                                Text(
+                                    "Next payment: ${MoneyFormatter.format(Money(it.remainingMinor))} · ${it.dueDate.format(DateTimeFormatter.ofPattern("d MMM yyyy"))}",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
+                            schedule.forEach { item ->
+                                Row(
+                                    Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(Modifier.weight(1f)) {
+                                        Text("Instalment ${item.number}", style = MaterialTheme.typography.bodyMedium)
+                                        Text(
+                                            item.dueDate.format(DateTimeFormatter.ofPattern("d MMM yyyy")),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                    Column(horizontalAlignment = Alignment.End) {
+                                        Text(
+                                            MoneyFormatter.format(Money(item.amountMinor)),
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            fontWeight = FontWeight.Medium
+                                        )
+                                        Text(
+                                            when {
+                                                item.remainingMinor == 0L -> "Paid"
+                                                item.paidMinor > 0L -> "Part-paid · ${MoneyFormatter.format(Money(item.remainingMinor))} left"
+                                                item.dueDate.isBefore(today) -> "Overdue"
+                                                item.dueDate == today -> "Due today"
+                                                else -> "Upcoming"
+                                            },
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = if (item.remainingMinor == 0L) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
+                                if (item.number != schedule.size) {
+                                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                                }
+                            }
+                        }
+                    }
+                }
+
                 currentLoan.notes?.takeIf { it.isNotBlank() }?.let { notes ->
                     Text(notes, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
