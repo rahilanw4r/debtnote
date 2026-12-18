@@ -472,7 +472,10 @@ private fun LoanFormDialog(
 ) {
     var name by remember(existing?.id) { mutableStateOf(existing?.counterpartyName.orEmpty()) }
     var principal by remember(existing?.id) { mutableStateOf(existing?.principalMinor?.let(::amountText).orEmpty()) }
-    var total by remember(existing?.id) { mutableStateOf(existing?.let { amountText(if (it.installmentCount > 1) it.totalDueMinor / it.installmentCount else it.totalDueMinor) }.orEmpty()) }
+    val originalTotalInput = remember(existing?.id) {
+        existing?.let { amountText(if (it.installmentCount > 1) it.totalDueMinor / it.installmentCount else it.totalDueMinor) }.orEmpty()
+    }
+    var total by remember(existing?.id) { mutableStateOf(originalTotalInput) }
     var chargesLabel by remember(existing?.id) { mutableStateOf(existing?.chargesLabel.orEmpty()) }
     var start by remember(existing?.id, today) { mutableStateOf(existing?.startDate?.toString() ?: today.toString()) }
     var due by remember(existing?.id, today) { mutableStateOf((existing?.firstInstallmentDate ?: existing?.dueDate ?: today).toString()) }
@@ -618,7 +621,9 @@ private fun LoanFormDialog(
                 val startDate = runCatching { LocalDate.parse(start.trim()) }.getOrNull()
                 val firstDueDate = runCatching { LocalDate.parse(due.trim()) }.getOrNull()
                 val count = if (monthlyRepayment) installmentCount.toIntOrNull() else 1
-                val totalValue = if (monthlyRepayment && enteredTotal != null && count != null) {
+                val totalValue = if (monthlyRepayment && existing != null && count == existing.installmentCount && total == originalTotalInput) {
+                    existing.totalDueMinor
+                } else if (monthlyRepayment && enteredTotal != null && count != null) {
                     runCatching { Math.multiplyExact(enteredTotal, count.toLong()) }.getOrNull()
                 } else enteredTotal
                 when {
