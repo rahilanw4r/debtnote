@@ -470,7 +470,7 @@ private fun LoanFormDialog(
 ) {
     var name by remember(existing?.id) { mutableStateOf(existing?.counterpartyName.orEmpty()) }
     var principal by remember(existing?.id) { mutableStateOf(existing?.principalMinor?.let(::amountText).orEmpty()) }
-    var total by remember(existing?.id) { mutableStateOf(existing?.totalDueMinor?.let(::amountText).orEmpty()) }
+    var total by remember(existing?.id) { mutableStateOf(existing?.let { amountText(if (it.installmentCount > 1) it.totalDueMinor / it.installmentCount else it.totalDueMinor) }.orEmpty()) }
     var chargesLabel by remember(existing?.id) { mutableStateOf(existing?.chargesLabel.orEmpty()) }
     var start by remember(existing?.id, today) { mutableStateOf(existing?.startDate?.toString() ?: today.toString()) }
     var due by remember(existing?.id, today) { mutableStateOf((existing?.firstInstallmentDate ?: existing?.dueDate ?: today.plusMonths(1)).toString()) }
@@ -518,8 +518,10 @@ private fun LoanFormDialog(
                 OutlinedTextField(
                     value = total,
                     onValueChange = { total = it; error = null },
-                    label = { Text("Total to be repaid (₹)") },
-                    supportingText = { Text("Leave blank to use the principal amount.") },
+                    label = { Text(if (monthlyRepayment) "Monthly instalment (₹)" else "Total to be repaid (₹)") },
+                    supportingText = {
+                        Text(if (monthlyRepayment) "Amount due each month. DebtNote calculates the total across the selected months." else "Leave blank to use the principal amount.")
+                    },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     singleLine = true,
                     shape = RoundedCornerShape(12.dp),
@@ -560,14 +562,16 @@ private fun LoanFormDialog(
                 )
                 if (monthlyRepayment) {
                     val countPreview = installmentCount.toIntOrNull()?.takeIf { it in 2..60 }
-                    val totalPreview = MoneyFormatter.parse(total.ifBlank { principal })?.minorUnits
-                    if (countPreview != null && totalPreview != null && totalPreview > 0L) {
-                        val monthlyAmount = (totalPreview / countPreview).coerceAtLeast(1L)
-                        Text(
-                            "Estimated monthly payment: ${MoneyFormatter.format(Money(monthlyAmount))} · final instalment may differ by a few paise.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.primary
-                        )
+                    val monthlyAmount = MoneyFormatter.parse(total)?.minorUnits
+                    if (countPreview != null && monthlyAmount != null && monthlyAmount > 0L) {
+                        val totalPreview = runCatching { Math.multiplyExact(monthlyAmount, countPreview.toLong()) }.getOrNull()
+                        if (totalPreview != null) {
+                            Text(
+                                "Total repayment: ${MoneyFormatter.format(Money(totalPreview))} across $countPreview months.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
                     }
                 }
                 TextButton(onClick = { showMoreDetails = !showMoreDetails }) {
@@ -597,18 +601,22 @@ private fun LoanFormDialog(
         confirmButton = {
             TextButton(onClick = {
                 val principalValue = MoneyFormatter.parse(principal)?.minorUnits
-                val totalValue = MoneyFormatter.parse(total.ifBlank { principal })?.minorUnits
-                val startDate = runCatching { LocalDate.parse(start.trim()) }.getOrNull()
+                val enteredTotal = MoneyFormatter.parse(total.ifBlank { if (monthlyRepayment) "" else principal })?.minorUnits
+                val firstDueDate = runCatching { LocalDate.parse(start.trim()) }.getOrNull()
                 val firstDueDate = runCatching { LocalDate.parse(due.trim()) }.getOrNull()
                 val count = if (monthlyRepayment) installmentCount.toIntOrNull() else 1
+                val totalValue = if (monthlyRepayment && enteredTotal != null && count != null) {
+                    runCatching { Math.multiplyExact(enteredTotal, count.toLong()) }.getOrNull()
+                } else enteredTotal
                 when {
                     name.isBlank() -> error = "Enter a name."
                     principalValue == null || principalValue <= 0L -> error = "Enter a valid amount greater than zero."
-                    totalValue == null || totalValue < principalValue -> error = "Total repayment must be at least the principal."
+                    monthlyRepayment && (count == null || count !in 2..60) -> error = "Choose between 2 and 60 monthly instalments."
+                    enteredTotal == null || enteredTotal <= 0L -> error = if (monthlyRepayment) "Enter the monthly instalment amount." else "Enter a valid total repayment."
+                    totalValue == null -> error = "Repayment total is too large."
+                    totalValue < principalValue -> error = "Total repayment across all instalments must be at least the principal."
                     totalValue < paidMinor -> error = "Total repayment cannot be lower than payments already recorded."
                     startDate == null || firstDueDate == null -> error = "Choose valid dates."
-                    monthlyRepayment && (count == null || count !in 2..60) -> error = "Choose between 2 and 60 monthly instalments."
-                    monthlyRepayment && count != null && count.toLong() > totalValue -> error = "Total repayment is too small for this number of instalments."
                     firstDueDate.isBefore(startDate) -> error = "First instalment cannot be before the borrowing date."
                     else -> {
                         val savedCount = count ?: 1
