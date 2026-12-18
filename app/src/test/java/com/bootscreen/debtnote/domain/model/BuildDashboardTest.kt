@@ -36,7 +36,8 @@ class BuildDashboardTest {
         val result = BuildDashboard.calculate(
             listOf(monthly),
             listOf(PaymentTotal(9, 53_100)),
-            today
+            today,
+            upcomingDays = 40
         )
 
         assertEquals(firstDue.plusMonths(1), result.upcoming.single().nextDueDate)
