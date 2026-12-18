@@ -249,13 +249,13 @@ fun DashboardScreen(
                             )
                             Text(
                                 (if (isBorrowed) "You pay" else "You receive") +
-                                    " · " + entry.loan.dueDate.format(DateTimeFormatter.ofPattern("d MMM")),
+                                    " · " + entry.nextDueDate.format(DateTimeFormatter.ofPattern("d MMM")),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                         Text(
-                            displayMoney(entry.outstandingMinor, hideAmounts),
+                            displayMoney(entry.nextDueAmountMinor, hideAmounts),
                             style = MaterialTheme.typography.titleMedium.tabular,
                             fontWeight = FontWeight.SemiBold
                         )
