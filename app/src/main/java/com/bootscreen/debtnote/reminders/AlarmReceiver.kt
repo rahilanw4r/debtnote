@@ -18,6 +18,9 @@ import com.bootscreen.debtnote.data.db.LoanType
 import com.bootscreen.debtnote.data.repo.LoanRepository
 import com.bootscreen.debtnote.data.repo.PaymentRepository
 import com.bootscreen.debtnote.data.repo.ReminderSettingsRepository
+import com.bootscreen.debtnote.core.money.Money
+import com.bootscreen.debtnote.core.money.MoneyFormatter
+import com.bootscreen.debtnote.domain.model.RepaymentSchedule
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
 import kotlinx.coroutines.CoroutineScope
@@ -43,13 +46,17 @@ class AlarmReceiver : BroadcastReceiver() {
                 if (paid >= loan.totalDueMinor) return@launch
                 val days = intent.getIntExtra(ReminderScheduler.EXTRA_DAYS_BEFORE, 0)
                 val overdue = intent.getBooleanExtra(ReminderScheduler.EXTRA_OVERDUE, false)
+                val nextInstallment = RepaymentSchedule.nextInstallment(loan, paid)
+                val installmentPrefix = if (loan.installmentCount > 1 && nextInstallment != null) {
+                    "Instalment ${nextInstallment.number}/${loan.installmentCount} · ${MoneyFormatter.format(Money(nextInstallment.remainingMinor))} for "
+                } else ""
                 val text = if (overdue) {
-                    if (loan.type == LoanType.BORROWED) "Repayment to ${loan.counterpartyName} is overdue."
-                    else "${loan.counterpartyName} has not returned the money yet."
+                    if (loan.type == LoanType.BORROWED) "${installmentPrefix}repayment to ${loan.counterpartyName} is overdue."
+                    else "${installmentPrefix}${loan.counterpartyName} has not returned the money yet."
                 } else if (loan.type == LoanType.BORROWED) {
-                    "Repay ${loan.counterpartyName} is due ${duePhrase(days)}."
+                    "${installmentPrefix}repayment to ${loan.counterpartyName} is due ${duePhrase(days)}."
                 } else {
-                    "${loan.counterpartyName} is expected to return the money ${duePhrase(days)}."
+                    "${installmentPrefix}${loan.counterpartyName} is expected to return the money ${duePhrase(days)}."
                 }
                 val openIntent = Intent(context, MainActivity::class.java).apply {
                     flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
