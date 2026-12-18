@@ -112,7 +112,7 @@ class LedgerViewModel @Inject constructor(
                 createdAt = existing?.createdAt ?: now, updatedAt = now,
                 installmentCount = installmentCount,
                 firstInstallmentDate = firstInstallmentDate,
-                installmentPlan = existing?.installmentPlan?.takeIf { existing.installmentCount == installmentCount }
+                installmentPlan = existing?.installmentPlan?.takeIf { existing.installmentCount == installmentCount && existing.totalDueMinor == totalDueMinor }
             ))
             reminderScheduler.rescheduleAll()
         }
