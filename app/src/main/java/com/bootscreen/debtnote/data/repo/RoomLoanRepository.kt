@@ -23,8 +23,9 @@ class RoomLoanRepository @Inject constructor(
             val values = encoded.split(";").filter(String::isNotBlank).map { part ->
                 val pieces = part.split("@", limit = 2)
                 require(pieces.size == 2)
-                pieces[0].toLong().also { require(it > 0L) }
+                val amount = pieces[0].toLong().also { require(it > 0L) }
                 java.time.LocalDate.parse(pieces[1])
+                amount
             }
             require(values.size == loan.installmentCount && values.sum() == loan.totalDueMinor) {
                 "Instalment amounts must add up to the total repayment."
