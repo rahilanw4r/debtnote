@@ -824,6 +824,7 @@ fun LoanDetailsDialog(
     var generatedReceiptPayment by remember { mutableStateOf<PaymentEntity?>(null) }
     var editingInstallment by remember { mutableStateOf<com.bootscreen.debtnote.domain.model.ScheduledInstallment?>(null) }
     val context = LocalContext.current
+    val actionError by viewModel.actionError.collectAsState()
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -1092,6 +1093,16 @@ fun LoanDetailsDialog(
             totalPaidMinor = paid,
             darkTheme = appDarkTheme,
             onDismiss = { generatedReceiptPayment = null }
+        )
+    }
+    actionError?.let { message ->
+        AlertDialog(
+            onDismissRequest = { viewModel.clearActionError() },
+            title = { Text("Could not update instalment") },
+            text = { Text(message) },
+            confirmButton = {
+                TextButton(onClick = { viewModel.clearActionError() }) { Text("OK") }
+            }
         )
     }
 }
