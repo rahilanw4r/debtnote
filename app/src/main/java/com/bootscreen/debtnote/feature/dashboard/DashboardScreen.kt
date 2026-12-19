@@ -129,7 +129,7 @@ fun DashboardScreen(
             }
         }
 
-        item {
+        if (security.showNetPosition) item {
             DebtNoteCard(cornerRadius = 20.dp) {
                 Column(
                     Modifier.fillMaxWidth().padding(18.dp),
