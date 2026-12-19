@@ -18,6 +18,7 @@ data class SecuritySettings(
     val appLockEnabled: Boolean = false,
     val hideDashboardAmounts: Boolean = false,
     val secureRecents: Boolean = false,
+    val showNetPosition: Boolean = false,
     val themeMode: String = "SYSTEM",
     val onboardingComplete: Boolean = false
 )
@@ -29,6 +30,7 @@ class SecuritySettingsRepository @Inject constructor(
     private val appLockKey = booleanPreferencesKey("app_lock_enabled")
     private val hideAmountsKey = booleanPreferencesKey("hide_dashboard_amounts")
     private val secureRecentsKey = booleanPreferencesKey("secure_recents")
+    private val showNetPositionKey = booleanPreferencesKey("show_net_position")
     private val themeModeKey = stringPreferencesKey("theme_mode")
     private val onboardingCompleteKey = booleanPreferencesKey("onboarding_complete")
 
@@ -37,6 +39,7 @@ class SecuritySettingsRepository @Inject constructor(
             appLockEnabled = prefs[appLockKey] ?: false,
             hideDashboardAmounts = prefs[hideAmountsKey] ?: false,
             secureRecents = prefs[secureRecentsKey] ?: false,
+            showNetPosition = prefs[showNetPositionKey] ?: false,
             themeMode = prefs[themeModeKey] ?: "SYSTEM",
             onboardingComplete = prefs[onboardingCompleteKey] ?: false
         )
@@ -54,6 +57,10 @@ class SecuritySettingsRepository @Inject constructor(
 
     suspend fun updateSecureRecents(enabled: Boolean) {
         context.securityDataStore.edit { it[secureRecentsKey] = enabled }
+    }
+
+    suspend fun updateShowNetPosition(enabled: Boolean) {
+        context.securityDataStore.edit { it[showNetPositionKey] = enabled }
     }
 
     suspend fun updateThemeMode(mode: String) {
