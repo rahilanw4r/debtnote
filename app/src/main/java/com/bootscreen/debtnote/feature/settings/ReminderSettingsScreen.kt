@@ -253,6 +253,27 @@ fun ReminderSettingsScreen(viewModel: LedgerViewModel = hiltViewModel()) {
 
         Text("Privacy & security", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
 
+        DebtNoteCard {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(18.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text("Show net position", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                    Text(
+                        "Display the difference between money lent and borrowed on the dashboard.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Switch(
+                    checked = security.showNetPosition,
+                    onCheckedChange = viewModel::saveShowNetPosition
+                )
+            }
+        }
+
         val biometricAvailable = BiometricManager.from(context).canAuthenticate(
             BiometricManager.Authenticators.BIOMETRIC_STRONG or
                 BiometricManager.Authenticators.DEVICE_CREDENTIAL
