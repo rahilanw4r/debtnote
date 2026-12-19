@@ -86,6 +86,8 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.bootscreen.debtnote.core.designsystem.DebtNoteCard
 import com.bootscreen.debtnote.core.designsystem.EmptyLedgerIllustration
@@ -675,9 +677,10 @@ private fun SimpleAmountCalculator(
     var first by remember { mutableStateOf("") }
     var second by remember { mutableStateOf("") }
     var operator by remember { mutableStateOf("+") }
+    val operators = listOf("+", "−", "×", "÷")
     val result = remember(first, second, operator) {
-        val a = first.toBigDecimalOrNull()
-        val b = second.toBigDecimalOrNull()
+        val a = first.trim().toBigDecimalOrNull()
+        val b = second.trim().toBigDecimalOrNull()
         if (a == null || b == null) null else runCatching {
             when (operator) {
                 "+" -> a.add(b)
@@ -687,41 +690,169 @@ private fun SimpleAmountCalculator(
             }.stripTrailingZeros().toPlainString()
         }.getOrNull()
     }
-    AlertDialog(
+    val resultText = result?.let { value ->
+        runCatching { MoneyFormatter.format(Money(MoneyFormatter.parse(value)?.minorUnits ?: 0L)) }.getOrDefault("₹$value")
+    } ?: "₹ —"
+
+    Dialog(
         onDismissRequest = onDismiss,
-        title = { Text("Amount calculator") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlinedTextField(
-                    value = first, onValueChange = { first = it },
-                    label = { Text("First amount (₹)") }, singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                    modifier = Modifier.fillMaxWidth()
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf("+", "−", "×", "÷").forEach { symbol ->
-                        OutlinedButton(onClick = { operator = symbol }, modifier = Modifier.weight(1f)) {
-                            Text(if (operator == symbol) "[$symbol]" else symbol)
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Surface(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 22.dp),
+            shape = RoundedCornerShape(28.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            tonalElevation = 8.dp
+        ) {
+            Column(
+                modifier = Modifier.padding(22.dp),
+                verticalArrangement = Arrangement.spacedBy(18.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text(
+                            "Quick calculator",
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Text(
+                            "Calculate an amount in rupees",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    TextButton(onClick = onDismiss) { Text("Close") }
+                }
+
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        "FIRST AMOUNT",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    OutlinedTextField(
+                        value = first,
+                        onValueChange = { first = it },
+                        placeholder = { Text("0.00") },
+                        leadingIcon = { Text("₹", color = MaterialTheme.colorScheme.onSurfaceVariant) },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        singleLine = true,
+                        shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+
+                Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                    Text(
+                        "OPERATION",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        operators.forEach { symbol ->
+                            val selected = operator == symbol
+                            Surface(
+                                onClick = { operator = symbol },
+                                modifier = Modifier.weight(1f).height(48.dp),
+                                shape = RoundedCornerShape(14.dp),
+                                color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainer,
+                                border = if (selected) null else BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Text(
+                                        symbol,
+                                        style = MaterialTheme.typography.titleLarge,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
+                                    )
+                                }
+                            }
                         }
                     }
                 }
-                OutlinedTextField(
-                    value = second, onValueChange = { second = it },
-                    label = { Text("Second amount (₹)") }, singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                    modifier = Modifier.fillMaxWidth()
-                )
-                Text("Result: ₹${result ?: "—"}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                if (first.isNotBlank() && second.isNotBlank() && result == null) {
-                    Text("Enter valid amounts. Division by zero is not allowed.", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        "SECOND AMOUNT",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    OutlinedTextField(
+                        value = second,
+                        onValueChange = { second = it },
+                        placeholder = { Text("0.00") },
+                        leadingIcon = { Text("₹", color = MaterialTheme.colorScheme.onSurfaceVariant) },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        singleLine = true,
+                        shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(18.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainer
+                ) {
+                    Column(
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 15.dp),
+                        verticalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        Text(
+                            "RESULT",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Text(
+                            resultText,
+                            style = MaterialTheme.typography.headlineSmall.tabular,
+                            fontWeight = FontWeight.Bold,
+                            color = if (result != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        if (first.isNotBlank() && second.isNotBlank() && result == null) {
+                            Text(
+                                "Check the amounts and make sure you are not dividing by zero.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.error
+                            )
+                        }
+                    }
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    OutlinedButton(
+                        onClick = {
+                            first = ""
+                            second = ""
+                            operator = "+"
+                        },
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(14.dp)
+                    ) { Text("Clear") }
+                    Button(
+                        onClick = { result?.let(onUseResult) },
+                        enabled = result != null,
+                        modifier = Modifier.weight(1.35f),
+                        shape = RoundedCornerShape(14.dp)
+                    ) { Text("Use this amount") }
                 }
             }
-        },
-        confirmButton = {
-            TextButton(enabled = result != null, onClick = { result?.let(onUseResult) }) { Text("Use result") }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Close") } }
-    )
+        }
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
