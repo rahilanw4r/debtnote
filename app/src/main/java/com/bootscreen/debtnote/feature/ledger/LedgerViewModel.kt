@@ -42,6 +42,10 @@ class LedgerViewModel @Inject constructor(
     private val reminderScheduler: ReminderScheduler
 ) : ViewModel() {
     private val _backupStatus = MutableStateFlow<String?>(null)
+    private val _actionError = MutableStateFlow<String?>(null)
+    val actionError = _actionError.asStateFlow()
+
+    fun clearActionError() { _actionError.value = null }
     val backupStatus = _backupStatus.asStateFlow()
 
     fun exportEncryptedBackup(uri: Uri) {
@@ -134,26 +138,32 @@ class LedgerViewModel @Inject constructor(
 
     fun updateInstallment(loan: LoanEntity, number: Int, amountMinor: Long, dueDate: LocalDate) {
         viewModelScope.launch {
-            require(amountMinor > 0L) { "Instalment amount must be greater than zero." }
-            val payments = paymentRepository.observeForLoan(loan.id).first()
-            val paid = payments.sumOf { it.amountMinor }
-            val current = com.bootscreen.debtnote.domain.model.RepaymentSchedule.installments(loan, paid, payments)
-            require(number in 1..current.size)
-            val target = current[number - 1]
-            require(amountMinor >= target.paidMinor) { "Amount cannot be lower than the amount already paid." }
-            val revised = current.map { item ->
-                if (item.number == number) item.copy(amountMinor = amountMinor, dueDate = dueDate, remainingMinor = amountMinor - item.paidMinor) else item
+            _actionError.value = null
+            runCatching {
+                require(amountMinor > 0L) { "Instalment amount must be greater than zero." }
+                val payments = paymentRepository.observeForLoan(loan.id).first()
+                val paid = payments.fold(0L) { total, payment -> Math.addExact(total, payment.amountMinor) }
+                val current = com.bootscreen.debtnote.domain.model.RepaymentSchedule.installments(loan, paid, payments)
+                require(number in 1..current.size) { "This instalment no longer exists. Refresh and try again." }
+                val target = current[number - 1]
+                require(amountMinor >= target.paidMinor) { "Amount cannot be lower than the amount already paid." }
+                val revised = current.map { item ->
+                    if (item.number == number) item.copy(amountMinor = amountMinor, dueDate = dueDate, remainingMinor = amountMinor - item.paidMinor) else item
+                }
+                val newTotal = revised.fold(0L) { total, item -> Math.addExact(total, item.amountMinor) }
+                require(newTotal >= loan.principalMinor) { "Total repayment cannot be lower than the principal." }
+                require(newTotal >= paid) { "Total repayment cannot be lower than payments already recorded." }
+                repository.save(loan.copy(
+                    totalDueMinor = newTotal,
+                    dueDate = revised.last().dueDate,
+                    firstInstallmentDate = revised.first().dueDate,
+                    installmentPlan = com.bootscreen.debtnote.domain.model.RepaymentSchedule.encode(revised),
+                    updatedAt = clock.nowMillis()
+                ))
+                reminderScheduler.rescheduleAll()
+            }.onFailure { error ->
+                _actionError.value = error.message ?: "Could not update this instalment."
             }
-            val newTotal = revised.sumOf { it.amountMinor }
-            require(newTotal >= loan.principalMinor && newTotal >= paid) { "Total repayment cannot be lower than the principal or payments already recorded." }
-            repository.save(loan.copy(
-                totalDueMinor = newTotal,
-                dueDate = revised.last().dueDate,
-                firstInstallmentDate = revised.first().dueDate,
-                installmentPlan = com.bootscreen.debtnote.domain.model.RepaymentSchedule.encode(revised),
-                updatedAt = clock.nowMillis()
-            ))
-            reminderScheduler.rescheduleAll()
         }
     }
 
@@ -185,6 +195,10 @@ class LedgerViewModel @Inject constructor(
 
     fun saveThemeMode(mode: String) {
         viewModelScope.launch { securitySettings.updateThemeMode(mode) }
+    }
+
+    fun saveShowNetPosition(enabled: Boolean) {
+        viewModelScope.launch { securitySettings.updateShowNetPosition(enabled) }
     }
 
     fun saveSecuritySettings(appLock: Boolean, hideAmounts: Boolean, secureRecents: Boolean) {
