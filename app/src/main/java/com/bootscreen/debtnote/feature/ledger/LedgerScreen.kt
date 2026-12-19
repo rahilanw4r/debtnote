@@ -1072,7 +1072,7 @@ private fun PaymentFormDialog(
     var preview by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
 
-    val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
+    val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         if (uri != null) {
             scope.launch {
                 runCatching { withContext(Dispatchers.IO) { encodeReceiptImage(context, uri) } }
@@ -1129,7 +1129,7 @@ private fun PaymentFormDialog(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Surface(
-                    onClick = { imagePicker.launch("image/*") },
+                    onClick = { imagePicker.launch(arrayOf("image/*")) },
                     shape = RoundedCornerShape(12.dp),
                     color = MaterialTheme.colorScheme.surfaceContainer,
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
@@ -1314,17 +1314,24 @@ private fun ReceiptImageDialog(base64: String, onDismiss: () -> Unit) {
 }
 
 private fun encodeReceiptImage(context: Context, uri: Uri): String {
+    // Read once: some document providers do not reliably reopen a transient URI.
+    val source = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+        ?: error("Cannot read the selected image. Choose it again from Files or Photos.")
+    require(source.isNotEmpty()) { "The selected image is empty." }
     val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-    context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
-        ?: error("Cannot read the selected image.")
+    BitmapFactory.decodeByteArray(source, 0, source.size, bounds)
+    require(bounds.outWidth > 0 && bounds.outHeight > 0) { "This file is not a supported image." }
     var sample = 1
     while (bounds.outWidth / sample > 1600 || bounds.outHeight / sample > 1600) sample *= 2
     val options = BitmapFactory.Options().apply { inSampleSize = sample }
-    val bitmap = context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, options) }
-        ?: error("Cannot decode the selected image.")
+    val bitmap = BitmapFactory.decodeByteArray(source, 0, source.size, options)
+        ?: error("Cannot decode the selected image. Try another image format.")
     val output = ByteArrayOutputStream()
-    bitmap.compress(Bitmap.CompressFormat.JPEG, 82, output)
-    bitmap.recycle()
+    try {
+        check(bitmap.compress(Bitmap.CompressFormat.JPEG, 82, output)) { "Could not compress the selected image." }
+    } finally {
+        bitmap.recycle()
+    }
     require(output.size() <= 2 * 1024 * 1024) { "Receipt image is too large. Choose a smaller image." }
     return Base64.encodeToString(output.toByteArray(), Base64.NO_WRAP)
 }
