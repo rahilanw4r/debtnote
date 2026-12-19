@@ -124,6 +124,7 @@ fun LedgerScreen(
 ) {
     val loans by viewModel.loans.collectAsState()
     val paymentTotals by viewModel.paymentTotals.collectAsState()
+    val paidByLoan = remember(paymentTotals) { paymentTotals.associate { it.loanId to it.paidMinor } }
     var selectedType by rememberSaveable { mutableStateOf(initialType) }
     var search by rememberSaveable { mutableStateOf("") }
     var sort by rememberSaveable { mutableStateOf(LoanSort.DUE_DATE) }
@@ -140,7 +141,7 @@ fun LedgerScreen(
             .filter { it.type == selectedType }
             .filter { it.counterpartyName.contains(search.trim(), ignoreCase = true) }
             .map { loan ->
-                val paid = paymentTotals.firstOrNull { it.loanId == loan.id }?.paidMinor ?: 0L
+                val paid = paidByLoan[loan.id] ?: 0L
                 loan to ComputeLoanStatus.calculate(loan.totalDueMinor, paid, RepaymentSchedule.nextDueDate(loan, paid), today)
             }
             .filter { (_, snapshot) ->
@@ -248,7 +249,7 @@ fun LedgerScreen(
             type = selectedType,
             existing = editing,
             today = today,
-            paidMinor = paymentTotals.firstOrNull { it.loanId == editing?.id }?.paidMinor ?: 0L,
+            paidMinor = editing?.id?.let(paidByLoan::get) ?: 0L,
             onDismiss = { showForm = false; editing = null },
             onSave = { name, principal, total, chargesLabel, start, due, notes, count, firstDue ->
                 viewModel.save(editing, selectedType, name, principal, total, chargesLabel, start, due, notes, count, firstDue)
