@@ -691,7 +691,9 @@ private fun SimpleAmountCalculator(
         }.getOrNull()
     }
     val resultText = result?.let { value ->
-        runCatching { MoneyFormatter.format(Money(MoneyFormatter.parse(value)?.minorUnits ?: 0L)) }.getOrDefault("₹$value")
+        runCatching {
+            java.text.NumberFormat.getCurrencyInstance(java.util.Locale("en", "IN")).format(BigDecimal(value))
+        }.getOrDefault("₹$value")
     } ?: "₹ —"
 
     Dialog(
