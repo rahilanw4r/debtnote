@@ -486,6 +486,8 @@ private fun LoanFormDialog(
         mutableStateOf(!existing?.chargesLabel.isNullOrBlank() || !existing?.notes.isNullOrBlank())
     }
     var error by remember { mutableStateOf<String?>(null) }
+    var showCalculator by remember { mutableStateOf(false) }
+    var calculatorTarget by remember { mutableStateOf("principal") }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -520,6 +522,9 @@ private fun LoanFormDialog(
                     shape = RoundedCornerShape(12.dp),
                     modifier = Modifier.fillMaxWidth()
                 )
+                TextButton(onClick = { calculatorTarget = "principal"; showCalculator = true }) {
+                    Text("Open calculator for this amount")
+                }
                 OutlinedTextField(
                     value = total,
                     onValueChange = { total = it; error = null },
@@ -532,6 +537,9 @@ private fun LoanFormDialog(
                     shape = RoundedCornerShape(12.dp),
                     modifier = Modifier.fillMaxWidth()
                 )
+                TextButton(onClick = { calculatorTarget = "total"; showCalculator = true }) {
+                    Text("Calculate repayment amount")
+                }
                 DatePickerField(
                     label = if (type == LoanType.BORROWED) "Borrowing date" else "Date given",
                     date = runCatching { LocalDate.parse(start) }.getOrDefault(today),
@@ -645,6 +653,73 @@ private fun LoanFormDialog(
             }) { Text("Save") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
+    )
+    if (showCalculator) {
+        SimpleAmountCalculator(
+            onDismiss = { showCalculator = false },
+            onUseResult = { result ->
+                if (calculatorTarget == "principal") principal = result else total = result
+                error = null
+                showCalculator = false
+            }
+        )
+    }
+}
+
+@Composable
+private fun SimpleAmountCalculator(
+    onDismiss: () -> Unit,
+    onUseResult: (String) -> Unit
+) {
+    var first by remember { mutableStateOf("") }
+    var second by remember { mutableStateOf("") }
+    var operator by remember { mutableStateOf("+") }
+    val result = remember(first, second, operator) {
+        val a = first.toBigDecimalOrNull()
+        val b = second.toBigDecimalOrNull()
+        if (a == null || b == null) null else runCatching {
+            when (operator) {
+                "+" -> a.add(b)
+                "−" -> a.subtract(b)
+                "×" -> a.multiply(b)
+                else -> a.divide(b, 2, java.math.RoundingMode.HALF_UP)
+            }.stripTrailingZeros().toPlainString()
+        }.getOrNull()
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Amount calculator") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedTextField(
+                    value = first, onValueChange = { first = it },
+                    label = { Text("First amount (₹)") }, singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf("+", "−", "×", "÷").forEach { symbol ->
+                        OutlinedButton(onClick = { operator = symbol }, modifier = Modifier.weight(1f)) {
+                            Text(if (operator == symbol) "[$symbol]" else symbol)
+                        }
+                    }
+                }
+                OutlinedTextField(
+                    value = second, onValueChange = { second = it },
+                    label = { Text("Second amount (₹)") }, singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Text("Result: ₹${result ?: "—"}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                if (first.isNotBlank() && second.isNotBlank() && result == null) {
+                    Text("Enter valid amounts. Division by zero is not allowed.", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = result != null, onClick = { result?.let(onUseResult) }) { Text("Use result") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Close") } }
     )
 }
 
