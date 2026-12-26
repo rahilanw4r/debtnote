@@ -36,17 +36,17 @@ object PaymentReceiptGenerator {
         val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
 
-        val bg = if (darkTheme) Color.parseColor("#000000") else Color.parseColor("#F7F5F0")
-        val cardBg = if (darkTheme) Color.parseColor("#0B0B0D") else Color.parseColor("#FFFFFF")
-        val border = if (darkTheme) Color.parseColor("#222227") else Color.parseColor("#E5E0D8")
-        val ink = if (darkTheme) Color.parseColor("#F3F1ED") else Color.parseColor("#1C1D1A")
-        val muted = if (darkTheme) Color.parseColor("#98958E") else Color.parseColor("#6B6A64")
+        val bg = if (darkTheme) Color.parseColor("#000000") else Color.parseColor("#F5F5F7")
+        val cardBg = if (darkTheme) Color.parseColor("#141414") else Color.parseColor("#FFFFFF")
+        val border = if (darkTheme) Color.parseColor("#262626") else Color.parseColor("#E2E2E7")
+        val ink = if (darkTheme) Color.parseColor("#FFFFFF") else Color.parseColor("#0D0D0F")
+        val muted = if (darkTheme) Color.parseColor("#8E8E93") else Color.parseColor("#6E6E73")
         val accent = if (loan.type == LoanType.BORROWED) {
-            if (darkTheme) Color.parseColor("#E09680") else Color.parseColor("#A6523E")
+            Color.parseColor("#FF9838")
         } else {
-            if (darkTheme) Color.parseColor("#7CC497") else Color.parseColor("#2E6B4E")
+            Color.parseColor("#A28CFF")
         }
-        val settledGreen = if (darkTheme) Color.parseColor("#7CC497") else Color.parseColor("#2E6B4E")
+        val settledGreen = if (darkTheme) Color.parseColor("#5ED998") else Color.parseColor("#1F8A55")
 
         canvas.drawColor(bg)
 
