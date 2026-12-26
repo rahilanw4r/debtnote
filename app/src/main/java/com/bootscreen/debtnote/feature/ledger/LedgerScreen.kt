@@ -43,13 +43,13 @@ import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
+import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.Button
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -57,6 +57,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -66,6 +67,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -89,9 +91,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.compose.foundation.shape.CircleShape
 import com.bootscreen.debtnote.core.designsystem.DebtNoteCard
 import com.bootscreen.debtnote.core.designsystem.EmptyLedgerIllustration
 import com.bootscreen.debtnote.core.designsystem.InitialsAvatar
+import com.bootscreen.debtnote.core.designsystem.LocalDebtNoteAccents
+import com.bootscreen.debtnote.core.designsystem.PillPrimaryButton
+import com.bootscreen.debtnote.core.designsystem.PillSecondaryButton
 import com.bootscreen.debtnote.core.designsystem.StatusPill
 import com.bootscreen.debtnote.core.designsystem.tabular
 import com.bootscreen.debtnote.core.money.Money
@@ -122,8 +128,12 @@ private enum class StatusFilter { ALL, UPCOMING, DUE_TODAY, OVERDUE, PARTIALLY_P
 fun LedgerScreen(
     initialType: LoanType = LoanType.BORROWED,
     showTypeTabs: Boolean = true,
+    openAddTrigger: Int = 0,
+    prefillNote: String? = null,
+    onConsumePrefill: () -> Unit = {},
     viewModel: LedgerViewModel = hiltViewModel()
 ) {
+    val accents = LocalDebtNoteAccents.current
     val loans by viewModel.loans.collectAsState()
     val paymentTotals by viewModel.paymentTotals.collectAsState()
     val paidByLoan = remember(paymentTotals) { paymentTotals.associate { it.loanId to it.paidMinor } }
@@ -136,7 +146,17 @@ fun LedgerScreen(
     var editing by remember { mutableStateOf<LoanEntity?>(null) }
     var deleting by remember { mutableStateOf<LoanEntity?>(null) }
     var details by remember { mutableStateOf<LoanEntity?>(null) }
+    var formPrefillNote by remember { mutableStateOf<String?>(null) }
     val today = viewModel.today
+
+    LaunchedEffect(openAddTrigger) {
+        if (openAddTrigger > 0) {
+            editing = null
+            formPrefillNote = prefillNote
+            if (prefillNote != null) onConsumePrefill()
+            showForm = true
+        }
+    }
 
     val visibleLoans = remember(loans, paymentTotals, selectedType, search, sort, filter, hidePaid, today) {
         val filtered = loans.asSequence()
@@ -159,16 +179,7 @@ fun LedgerScreen(
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
-        contentWindowInsets = WindowInsets(0, 0, 0, 0),
-        floatingActionButton = {
-            FloatingActionButton(
-                onClick = { editing = null; showForm = true },
-                containerColor = MaterialTheme.colorScheme.primary,
-                contentColor = MaterialTheme.colorScheme.onPrimary
-            ) {
-                Icon(Icons.Outlined.Add, contentDescription = "Add entry")
-            }
-        }
+        contentWindowInsets = WindowInsets(0, 0, 0, 0)
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
             if (showTypeTabs) {
@@ -188,22 +199,53 @@ fun LedgerScreen(
             OutlinedTextField(
                 value = search,
                 onValueChange = { search = it },
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp),
-                placeholder = { Text("Search by name") },
-                leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 12.dp),
+                placeholder = {
+                    Text(
+                        "Search by name",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                },
+                leadingIcon = {
+                    Icon(
+                        Icons.Outlined.Search,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                },
                 singleLine = true,
-                shape = RoundedCornerShape(14.dp)
+                shape = CircleShape,
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                    focusedBorderColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.35f),
+                    unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant
+                )
             )
             Row(
-                Modifier.fillMaxWidth().padding(horizontal = 20.dp),
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 FilterMenu(filter = filter, onSelect = { filter = it })
                 SortMenu(sort = sort, onSelect = { sort = it })
                 Spacer(Modifier.weight(1f))
-                TextButton(onClick = { hidePaid = !hidePaid }) {
-                    Text(if (hidePaid) "Show paid" else "Hide paid")
+                Surface(
+                    onClick = { hidePaid = !hidePaid },
+                    shape = CircleShape,
+                    color = accents.pill,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                ) {
+                    Text(
+                        text = if (hidePaid) "Show paid" else "Hide paid",
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
                 }
             }
             if (visibleLoans.isEmpty()) {
@@ -213,6 +255,7 @@ fun LedgerScreen(
                     hasEntries = loans.any { it.type == selectedType },
                     onAdd = {
                         editing = null
+                        formPrefillNote = null
                         showForm = true
                     },
                     onClearFilters = {
@@ -224,8 +267,8 @@ fun LedgerScreen(
             } else {
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 10.dp, bottom = 96.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                    contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 14.dp, bottom = 116.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
                     items(visibleLoans, key = { it.first.id }) { (loan, snapshot) ->
                         LoanCard(
@@ -237,7 +280,7 @@ fun LedgerScreen(
                             today = today,
                             dueDate = RepaymentSchedule.nextDueDate(loan, paymentTotals.firstOrNull { it.loanId == loan.id }?.paidMinor ?: 0L),
                             onDetails = { details = loan },
-                            onEdit = { editing = loan; showForm = true },
+                            onEdit = { editing = loan; formPrefillNote = null; showForm = true },
                             onDelete = { deleting = loan }
                         )
                     }
@@ -252,11 +295,13 @@ fun LedgerScreen(
             existing = editing,
             today = today,
             paidMinor = editing?.id?.let(paidByLoan::get) ?: 0L,
-            onDismiss = { showForm = false; editing = null },
+            initialNotes = formPrefillNote,
+            onDismiss = { showForm = false; editing = null; formPrefillNote = null },
             onSave = { name, principal, total, chargesLabel, start, due, notes, count, firstDue ->
                 viewModel.save(editing, selectedType, name, principal, total, chargesLabel, start, due, notes, count, firstDue)
                 showForm = false
                 editing = null
+                formPrefillNote = null
             }
         )
     }
@@ -294,9 +339,19 @@ fun LedgerScreen(
 
 @Composable
 private fun FilterMenu(filter: StatusFilter, onSelect: (StatusFilter) -> Unit) {
+    val accents = LocalDebtNoteAccents.current
     var expanded by remember { mutableStateOf(false) }
     Box {
-        AssistChip(onClick = { expanded = true }, label = { Text(filter.label()) })
+        AssistChip(
+            onClick = { expanded = true },
+            label = { Text(filter.label()) },
+            shape = CircleShape,
+            colors = AssistChipDefaults.assistChipColors(
+                containerColor = accents.pill,
+                labelColor = MaterialTheme.colorScheme.onSurface
+            ),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+        )
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
             StatusFilter.entries.forEach { item ->
                 DropdownMenuItem(text = { Text(item.label()) }, onClick = { onSelect(item); expanded = false })
@@ -307,9 +362,19 @@ private fun FilterMenu(filter: StatusFilter, onSelect: (StatusFilter) -> Unit) {
 
 @Composable
 private fun SortMenu(sort: LoanSort, onSelect: (LoanSort) -> Unit) {
+    val accents = LocalDebtNoteAccents.current
     var expanded by remember { mutableStateOf(false) }
     Box {
-        AssistChip(onClick = { expanded = true }, label = { Text("Sort: " + sort.label()) })
+        AssistChip(
+            onClick = { expanded = true },
+            label = { Text("Sort: " + sort.label()) },
+            shape = CircleShape,
+            colors = AssistChipDefaults.assistChipColors(
+                containerColor = accents.pill,
+                labelColor = MaterialTheme.colorScheme.onSurface
+            ),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+        )
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
             LoanSort.entries.forEach { item ->
                 DropdownMenuItem(text = { Text(item.label()) }, onClick = { onSelect(item); expanded = false })
@@ -331,30 +396,30 @@ private fun LoanCard(
     onEdit: () -> Unit,
     onDelete: () -> Unit
 ) {
+    val accents = LocalDebtNoteAccents.current
     val animatedProgress by animateFloatAsState(targetValue = progress, label = "repayment-progress")
-    val accent = if (loan.type == LoanType.BORROWED) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondary
+    val accent = if (loan.type == LoanType.BORROWED) accents.orange else accents.lavender
     var menuExpanded by remember { mutableStateOf(false) }
 
     DebtNoteCard(
         modifier = Modifier.fillMaxWidth(),
         onClick = onDetails,
-        cornerRadius = 18.dp
+        cornerRadius = 24.dp
     ) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                InitialsAvatar(name = loan.counterpartyName, accentColor = accent)
+                InitialsAvatar(name = loan.counterpartyName, accentColor = accent, size = 44.dp)
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
                     Text(
                         loan.counterpartyName,
                         style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(
                         if (loan.type == LoanType.BORROWED) "Lender" else "Person",
-                        style = MaterialTheme.typography.labelMedium,
+                        style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
@@ -382,8 +447,8 @@ private fun LoanCard(
 
             Text(
                 MoneyFormatter.format(Money(if (loan.installmentCount > 1) nextDueAmount else outstanding)),
-                style = MaterialTheme.typography.headlineSmall.tabular,
-                fontWeight = FontWeight.Bold
+                style = MaterialTheme.typography.headlineMedium.tabular,
+                fontWeight = FontWeight.ExtraBold
             )
 
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -402,9 +467,9 @@ private fun LoanCard(
 
             LinearProgressIndicator(
                 progress = { animatedProgress },
-                modifier = Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(50)),
+                modifier = Modifier.fillMaxWidth().height(6.dp).clip(CircleShape),
                 color = if (status == LoanStatus.OVERDUE) MaterialTheme.colorScheme.error else accent,
-                trackColor = MaterialTheme.colorScheme.surfaceVariant,
+                trackColor = accents.pill,
                 strokeCap = StrokeCap.Round
             )
         }
@@ -419,46 +484,61 @@ private fun EmptyLedger(
     onAdd: () -> Unit,
     onClearFilters: () -> Unit
 ) {
+    val accents = LocalDebtNoteAccents.current
     val filteredEmpty = hasEntries && !hasSearch
-    val accent = if (type == LoanType.BORROWED) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondary
-    Column(
-        Modifier.fillMaxSize().padding(32.dp),
-        verticalArrangement = Arrangement.Center,
-        horizontalAlignment = Alignment.CenterHorizontally
+    val accent = if (type == LoanType.BORROWED) accents.orange else accents.lavender
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 116.dp),
+        contentAlignment = Alignment.Center
     ) {
-        EmptyLedgerIllustration(accentColor = accent)
-        Spacer(Modifier.height(16.dp))
-        Text(
-            when {
-                hasSearch -> "No matching entries"
-                filteredEmpty -> "No entries match these filters"
-                type == LoanType.BORROWED -> "Nothing borrowed yet"
-                else -> "No money lent yet"
-            },
-            style = MaterialTheme.typography.titleLarge,
-            fontWeight = FontWeight.SemiBold,
-            textAlign = TextAlign.Center
-        )
-        Spacer(Modifier.height(8.dp))
-        Text(
-            when {
-                hasSearch -> "Try a different name or clear your search."
-                filteredEmpty -> "Change the status filter or show paid entries to see more."
-                type == LoanType.BORROWED -> "Add a loan or amount you need to repay. It stays private on this device."
-                else -> "Keep track of money friends or family need to return."
-            },
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.Center
-        )
-        Spacer(Modifier.height(20.dp))
-        if (filteredEmpty) {
-            OutlinedButton(onClick = onClearFilters, shape = RoundedCornerShape(14.dp)) {
-                Text("Clear filters")
-            }
-        } else if (!hasSearch) {
-            Button(onClick = onAdd, shape = RoundedCornerShape(14.dp)) {
-                Text("Add your first entry")
+        DebtNoteCard(cornerRadius = 28.dp) {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 28.dp, vertical = 32.dp),
+                verticalArrangement = Arrangement.Center,
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                EmptyLedgerIllustration(accentColor = accent)
+                Spacer(Modifier.height(18.dp))
+                Text(
+                    when {
+                        hasSearch -> "No matching entries"
+                        filteredEmpty -> "No entries match these filters"
+                        type == LoanType.BORROWED -> "Nothing borrowed yet"
+                        else -> "No money lent yet"
+                    },
+                    style = MaterialTheme.typography.titleLarge,
+                    textAlign = TextAlign.Center
+                )
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    when {
+                        hasSearch -> "Try a different name or clear your search."
+                        filteredEmpty -> "Change the status filter or show paid entries to see more."
+                        type == LoanType.BORROWED -> "Add a loan or amount you need to repay. It stays private on this device."
+                        else -> "Keep track of money friends or family need to return."
+                    },
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center
+                )
+                Spacer(Modifier.height(22.dp))
+                if (filteredEmpty) {
+                    PillSecondaryButton(
+                        text = "Clear filters",
+                        onClick = onClearFilters,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                } else if (!hasSearch) {
+                    PillPrimaryButton(
+                        text = "Add your first entry",
+                        onClick = onAdd,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
             }
         }
     }
@@ -470,6 +550,7 @@ private fun LoanFormDialog(
     existing: LoanEntity?,
     today: LocalDate,
     paidMinor: Long,
+    initialNotes: String? = null,
     onDismiss: () -> Unit,
     onSave: (String, Long, Long, String?, LocalDate, LocalDate, String?, Int, LocalDate?) -> Unit
 ) {
@@ -484,9 +565,9 @@ private fun LoanFormDialog(
     var due by remember(existing?.id, today) { mutableStateOf((existing?.firstInstallmentDate ?: existing?.dueDate ?: today).toString()) }
     var monthlyRepayment by remember(existing?.id) { mutableStateOf((existing?.installmentCount ?: 1) > 1) }
     var installmentCount by remember(existing?.id) { mutableStateOf((existing?.installmentCount ?: 6).toString()) }
-    var notes by remember(existing?.id) { mutableStateOf(existing?.notes.orEmpty()) }
-    var showMoreDetails by remember(existing?.id) {
-        mutableStateOf(!existing?.chargesLabel.isNullOrBlank() || !existing?.notes.isNullOrBlank())
+    var notes by remember(existing?.id, initialNotes) { mutableStateOf(existing?.notes ?: initialNotes.orEmpty()) }
+    var showMoreDetails by remember(existing?.id, initialNotes) {
+        mutableStateOf(!existing?.chargesLabel.isNullOrBlank() || !existing?.notes.isNullOrBlank() || !initialNotes.isNullOrBlank())
     }
     var error by remember { mutableStateOf<String?>(null) }
     var showCalculator by remember { mutableStateOf(false) }
