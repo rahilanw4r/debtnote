@@ -47,7 +47,7 @@ This policy may be updated when app functionality or legal requirements change. 
 ## Developer and contact
 
 Developer: Rahil Anwar  
-Publisher: BootScreenLabs  
+Publisher: BootScreen Labs  
 Source and support: https://github.com/rahilanw4r/debtnote  
 Community & feedback: https://t.me/BootScreenLabsChat
 

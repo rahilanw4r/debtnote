@@ -1,13 +1,8 @@
 package com.bootscreen.debtnote
 
-import android.app.Activity
-import android.content.Intent
 import android.os.Bundle
-import android.speech.RecognizerIntent
 import androidx.activity.compose.BackHandler
-import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricPrompt
 import androidx.compose.foundation.BorderStroke
@@ -26,7 +21,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -40,7 +34,6 @@ import androidx.compose.material.icons.outlined.AccountBalanceWallet
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.Home
-import androidx.compose.material.icons.outlined.Mic
 import androidx.compose.material.icons.outlined.Savings
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -78,7 +71,6 @@ import com.bootscreen.debtnote.core.designsystem.IconTile
 import com.bootscreen.debtnote.core.designsystem.LocalDebtNoteAccents
 import com.bootscreen.debtnote.core.designsystem.LockBuddyIllustration
 import com.bootscreen.debtnote.core.designsystem.PillPrimaryButton
-import com.bootscreen.debtnote.core.designsystem.PillSecondaryButton
 import com.bootscreen.debtnote.core.designsystem.SparkBuddyIcon
 import com.bootscreen.debtnote.data.db.LoanType
 import com.bootscreen.debtnote.data.repo.SecuritySettings
@@ -231,21 +223,8 @@ private fun LockedScreen(onUnlock: () -> Unit) {
 private fun DebtNoteRoot() {
     var destination by rememberSaveable { mutableStateOf(MainDestination.DASHBOARD) }
     var quickAddSheetOpen by remember { mutableStateOf(false) }
-    var voiceSheetOpen by remember { mutableStateOf(false) }
-    var voiceCapturedText by remember { mutableStateOf<String?>(null) }
     var borrowedAddTrigger by rememberSaveable { mutableIntStateOf(0) }
     var lentAddTrigger by rememberSaveable { mutableIntStateOf(0) }
-    var prefillNote by remember { mutableStateOf<String?>(null) }
-
-    val speechLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.StartActivityForResult()
-    ) { result ->
-        if (result.resultCode == Activity.RESULT_OK) {
-            val matches = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
-            voiceCapturedText = matches?.firstOrNull()
-        }
-        voiceSheetOpen = true
-    }
 
     BackHandler(enabled = destination != MainDestination.DASHBOARD) { destination = MainDestination.DASHBOARD }
 
@@ -331,16 +310,12 @@ private fun DebtNoteRoot() {
                 MainDestination.BORROWED -> LedgerScreen(
                     initialType = LoanType.BORROWED,
                     showTypeTabs = false,
-                    openAddTrigger = borrowedAddTrigger,
-                    prefillNote = prefillNote,
-                    onConsumePrefill = { prefillNote = null }
+                    openAddTrigger = borrowedAddTrigger
                 )
                 MainDestination.LENT -> LedgerScreen(
                     initialType = LoanType.LENT,
                     showTypeTabs = false,
-                    openAddTrigger = lentAddTrigger,
-                    prefillNote = prefillNote,
-                    onConsumePrefill = { prefillNote = null }
+                    openAddTrigger = lentAddTrigger
                 )
                 MainDestination.CALENDAR -> CalendarScreen()
                 MainDestination.SETTINGS -> ReminderSettingsScreen()
@@ -351,22 +326,6 @@ private fun DebtNoteRoot() {
                     destination = destination,
                     onNavigate = { destination = it },
                     onQuickCreate = { quickAddSheetOpen = true },
-                    onVoiceInput = {
-                        val launched = runCatching {
-                            val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-                                putExtra(
-                                    RecognizerIntent.EXTRA_LANGUAGE_MODEL,
-                                    RecognizerIntent.LANGUAGE_MODEL_FREE_FORM
-                                )
-                                putExtra(RecognizerIntent.EXTRA_PROMPT, "Say who you owe or who owes you")
-                            }
-                            speechLauncher.launch(intent)
-                        }.isSuccess
-                        if (!launched) {
-                            voiceCapturedText = null
-                            voiceSheetOpen = true
-                        }
-                    },
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .navigationBarsPadding()
@@ -398,50 +357,17 @@ private fun DebtNoteRoot() {
             )
         }
     }
-
-    if (voiceSheetOpen) {
-        ModalBottomSheet(
-            onDismissRequest = { voiceSheetOpen = false },
-            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-            containerColor = MaterialTheme.colorScheme.surfaceContainer,
-            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-            tonalElevation = 0.dp
-        ) {
-            VoiceNoteSheetContent(
-                capturedText = voiceCapturedText,
-                onCreateBorrowed = {
-                    prefillNote = voiceCapturedText
-                    voiceCapturedText = null
-                    voiceSheetOpen = false
-                    destination = MainDestination.BORROWED
-                    borrowedAddTrigger++
-                },
-                onCreateLent = {
-                    prefillNote = voiceCapturedText
-                    voiceCapturedText = null
-                    voiceSheetOpen = false
-                    destination = MainDestination.LENT
-                    lentAddTrigger++
-                },
-                onClose = {
-                    voiceCapturedText = null
-                    voiceSheetOpen = false
-                }
-            )
-        }
-    }
 }
 
 /**
  * Floating pill-shaped bottom navigation dock with a prominent stark-white centered
- * split action button for quick (+) creation and voice/microphone input.
+ * (+) quick-add action button.
  */
 @Composable
 private fun FloatingPillNavDock(
     destination: MainDestination,
     onNavigate: (MainDestination) -> Unit,
     onQuickCreate: () -> Unit,
-    onVoiceInput: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     Surface(
@@ -474,47 +400,22 @@ private fun FloatingPillNavDock(
                 onClick = { onNavigate(MainDestination.BORROWED) }
             )
 
-            // Prominent stark-white centered split action pill (+ | Mic)
+            // Prominent stark-white centered quick-add pill (+)
             Surface(
-                modifier = Modifier.height(48.dp),
+                onClick = onQuickCreate,
+                modifier = Modifier.size(width = 64.dp, height = 48.dp),
                 shape = CircleShape,
                 color = MaterialTheme.colorScheme.primary,
                 shadowElevation = 0.dp,
                 tonalElevation = 0.dp
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(
-                        modifier = Modifier
-                            .size(width = 50.dp, height = 48.dp)
-                            .clickable(onClick = onQuickCreate),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.Add,
-                            contentDescription = "Quick add",
-                            tint = MaterialTheme.colorScheme.onPrimary,
-                            modifier = Modifier.size(22.dp)
-                        )
-                    }
-                    Box(
-                        modifier = Modifier
-                            .width(1.dp)
-                            .height(22.dp)
-                            .background(MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.16f))
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = Icons.Outlined.Add,
+                        contentDescription = "Quick add",
+                        tint = MaterialTheme.colorScheme.onPrimary,
+                        modifier = Modifier.size(24.dp)
                     )
-                    Box(
-                        modifier = Modifier
-                            .size(width = 50.dp, height = 48.dp)
-                            .clickable(onClick = onVoiceInput),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.Mic,
-                            contentDescription = "Voice quick note",
-                            tint = MaterialTheme.colorScheme.onPrimary,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
                 }
             }
 
@@ -652,63 +553,5 @@ private fun QuickCreateSheetContent(
             }
         }
         Spacer(Modifier.height(12.dp))
-    }
-}
-
-@Composable
-private fun VoiceNoteSheetContent(
-    capturedText: String?,
-    onCreateBorrowed: () -> Unit,
-    onCreateLent: () -> Unit,
-    onClose: () -> Unit
-) {
-    val accents = LocalDebtNoteAccents.current
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .navigationBarsPadding()
-            .padding(horizontal = 24.dp, vertical = 14.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(14.dp)
-    ) {
-        SparkBuddyIcon(tint = accents.lavender, size = 56.dp)
-        Text(
-            if (capturedText.isNullOrBlank()) "Voice quick-note" else "Got it!",
-            style = MaterialTheme.typography.titleLarge,
-            textAlign = TextAlign.Center
-        )
-        Text(
-            if (capturedText.isNullOrBlank()) {
-                "Your device voice input isn't available right now — you can still pick a ledger below to jot your note down offline."
-            } else {
-                "\"$capturedText\""
-            },
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.Center
-        )
-        Spacer(Modifier.height(4.dp))
-        Row(
-            Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            PillPrimaryButton(
-                text = "Save as borrowed",
-                onClick = onCreateBorrowed,
-                modifier = Modifier.weight(1f)
-            )
-            PillSecondaryButton(
-                text = "Save as lent",
-                onClick = onCreateLent,
-                modifier = Modifier.weight(1f)
-            )
-        }
-        Spacer(Modifier.height(4.dp))
-        PillSecondaryButton(
-            text = "Close",
-            onClick = onClose,
-            modifier = Modifier.fillMaxWidth()
-        )
-        Spacer(Modifier.height(8.dp))
     }
 }

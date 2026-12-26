@@ -73,4 +73,4 @@ DebtNote collects **no** personal data, telemetry, or crash reports and never co
 ## License
 
 MIT License — see [LICENSE](LICENSE).  
-Made with care by **Rahil Anwar · BootScreenLabs**.
+Made with care by **Rahil Anwar · BootScreen Labs**.

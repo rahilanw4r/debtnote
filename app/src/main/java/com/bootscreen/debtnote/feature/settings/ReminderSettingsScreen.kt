@@ -51,6 +51,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.bootscreen.debtnote.BuildConfig
+import com.bootscreen.debtnote.core.designsystem.AppFooter
 import com.bootscreen.debtnote.core.designsystem.DebtNoteCard
 import com.bootscreen.debtnote.core.designsystem.PillPrimaryButton
 import com.bootscreen.debtnote.core.designsystem.PillSecondaryButton
@@ -181,7 +182,7 @@ fun ReminderSettingsScreen(viewModel: LedgerViewModel = hiltViewModel()) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("DebtNote", style = MaterialTheme.typography.titleMedium)
                     Text("Developer: Rahil Anwar")
-                    Text("Publisher / studio: BootScreenLabs")
+                    Text("Publisher / studio: BootScreen Labs")
                     Text("Support and source: github.com/rahilanw4r/debtnote")
                     Text("DebtNote is an independent, offline-first personal finance utility.")
                 }
@@ -245,50 +246,29 @@ fun ReminderSettingsScreen(viewModel: LedgerViewModel = hiltViewModel()) {
 
         Text("Privacy & security", style = MaterialTheme.typography.titleLarge)
 
-        DebtNoteCard {
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(18.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    Text("Show net position", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
-                    Text(
-                        "Display the difference between money lent and borrowed on the dashboard.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                Switch(
-                    checked = security.showNetPosition,
-                    onCheckedChange = viewModel::saveShowNetPosition
-                )
-            }
-        }
-
         val biometricAvailable = BiometricManager.from(context).canAuthenticate(
             BiometricManager.Authenticators.BIOMETRIC_STRONG or
                 BiometricManager.Authenticators.DEVICE_CREDENTIAL
         ) == BiometricManager.BIOMETRIC_SUCCESS
 
-        DebtNoteCard {
-            Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        DebtNoteCard(cornerRadius = 24.dp) {
+            Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Protect your data", style = MaterialTheme.typography.titleMedium)
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(10.dp))
                         .clickable(enabled = biometricAvailable || security.appLockEnabled) {
                             if (!security.appLockEnabled) {
                                 confirmAppLock = true
                             } else {
                                 viewModel.saveSecuritySettings(false, security.hideDashboardAmounts, security.secureRecents)
                             }
-                        },
+                        }
+                        .padding(vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Column(Modifier.weight(1f)) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                         Text("App lock", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
                         Text(
                             if (biometricAvailable) {
@@ -310,24 +290,26 @@ fun ReminderSettingsScreen(viewModel: LedgerViewModel = hiltViewModel()) {
                     )
                 }
 
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(10.dp))
                         .clickable {
                             viewModel.saveSecuritySettings(
                                 security.appLockEnabled,
                                 !security.hideDashboardAmounts,
                                 security.secureRecents
                             )
-                        },
+                        }
+                        .padding(vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Column(Modifier.weight(1f)) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                         Text("Hide amounts on dashboard", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
                         Text(
-                            "Mask totals on the home screen until you reveal them.",
+                            "Mask totals on the home screen while enabled.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -340,21 +322,23 @@ fun ReminderSettingsScreen(viewModel: LedgerViewModel = hiltViewModel()) {
                     )
                 }
 
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(10.dp))
                         .clickable {
                             viewModel.saveSecuritySettings(
                                 security.appLockEnabled,
                                 security.hideDashboardAmounts,
                                 !security.secureRecents
                             )
-                        },
+                        }
+                        .padding(vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Column(Modifier.weight(1f)) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                         Text("Hide in recents and screenshots", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
                         Text(
                             "Prevent app previews and screenshots from capturing sensitive data.",
@@ -423,7 +407,7 @@ fun ReminderSettingsScreen(viewModel: LedgerViewModel = hiltViewModel()) {
             Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
                 SettingsLinkRow(
                     title = "Developer information",
-                    subtitle = "Rahil Anwar · BootScreenLabs",
+                    subtitle = "Rahil Anwar · BootScreen Labs",
                     onClick = { showDeveloperInfo = true }
                 )
                 HorizontalDivider(Modifier.padding(horizontal = 18.dp), color = MaterialTheme.colorScheme.outlineVariant)
@@ -473,31 +457,7 @@ fun ReminderSettingsScreen(viewModel: LedgerViewModel = hiltViewModel()) {
             }
         }
 
-        Column(
-            modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(2.dp)
-        ) {
-            Text(
-                "Made with care by",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center
-            )
-            Text(
-                "Rahil Anwar · BootScreenLabs",
-                style = MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.Medium,
-                textAlign = TextAlign.Center
-            )
-            Spacer(Modifier.height(2.dp))
-            Text(
-                "DebtNote · All rights reserved.",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center
-            )
-        }
+        AppFooter()
     }
 }
 
