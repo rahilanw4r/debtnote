@@ -43,6 +43,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import com.bootscreen.debtnote.core.designsystem.AppFooter
 import com.bootscreen.debtnote.core.designsystem.CoinBuddyIllustration
 import com.bootscreen.debtnote.core.designsystem.DebtNoteCard
 import com.bootscreen.debtnote.core.designsystem.IconTile
@@ -115,15 +116,12 @@ fun DashboardScreen(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                             Text(
-                                text = if (hideAmounts) "••••••" else {
-                                    if (security.showNetPosition) formatNet(summary.netPositionMinor)
-                                    else MoneyFormatter.format(Money(summary.borrowedOutstandingMinor))
-                                },
+                                text = if (hideAmounts) "••••••" else MoneyFormatter.format(Money(summary.borrowedOutstandingMinor)),
                                 style = MaterialTheme.typography.displaySmall.tabular,
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                             Text(
-                                text = if (security.showNetPosition) "Net position" else "Total you owe",
+                                text = "Total you owe",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -132,28 +130,31 @@ fun DashboardScreen(
                             horizontalAlignment = Alignment.End,
                             verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            Surface(
-                                onClick = {
-                                    viewModel.saveSecuritySettings(
-                                        appLock = security.appLockEnabled,
-                                        hideAmounts = !hideAmounts,
-                                        secureRecents = security.secureRecents
-                                    )
-                                },
-                                modifier = Modifier.size(38.dp),
-                                shape = CircleShape,
-                                color = accents.pill,
-                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                                shadowElevation = 0.dp,
-                                tonalElevation = 0.dp
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Icon(
-                                        imageVector = if (hideAmounts) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
-                                        contentDescription = if (hideAmounts) "Show amounts" else "Hide amounts",
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.size(18.dp)
-                                    )
+                            // Only show eye toggle when masking is OFF; when enabled in Settings, keep it hidden.
+                            if (!hideAmounts) {
+                                Surface(
+                                    onClick = {
+                                        viewModel.saveSecuritySettings(
+                                            appLock = security.appLockEnabled,
+                                            hideAmounts = true,
+                                            secureRecents = security.secureRecents
+                                        )
+                                    },
+                                    modifier = Modifier.size(38.dp),
+                                    shape = CircleShape,
+                                    color = accents.pill,
+                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                                    shadowElevation = 0.dp,
+                                    tonalElevation = 0.dp
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(
+                                            imageVector = Icons.Outlined.Visibility,
+                                            contentDescription = "Hide amounts",
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
                                 }
                             }
                             CoinBuddyIllustration(size = 54.dp)
@@ -167,13 +168,13 @@ fun DashboardScreen(
                         PillPrimaryButton(
                             text = "Add borrowed",
                             onClick = onQuickAddBorrowed,
-                            modifier = Modifier.weight(1f),
+                            modifier = Modifier.weight(1.15f),
                             height = 48.dp
                         )
                         PillSecondaryButton(
                             text = "Add lent",
                             onClick = onQuickAddLent,
-                            modifier = Modifier.weight(1f),
+                            modifier = Modifier.weight(0.9f),
                             height = 48.dp
                         )
                     }
@@ -209,51 +210,35 @@ fun DashboardScreen(
             }
         }
 
-        // Overview totals & overdue banner
-        if (security.showNetPosition || summary.overdueCount > 0) {
+        // Overdue banner (shown only when there are overdue entries)
+        if (summary.overdueCount > 0) {
             item {
-                DebtNoteCard(cornerRadius = 24.dp) {
-                    Column(
+                Surface(
+                    color = MaterialTheme.colorScheme.errorContainer,
+                    shape = RoundedCornerShape(24.dp),
+                    shadowElevation = 0.dp,
+                    tonalElevation = 0.dp
+                ) {
+                    Row(
                         Modifier
                             .fillMaxWidth()
-                            .padding(20.dp),
-                        verticalArrangement = Arrangement.spacedBy(14.dp)
+                            .padding(horizontal = 20.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        if (security.showNetPosition) {
-                            OverviewRow("Total borrowed", summary.borrowedPrincipalMinor, hideAmounts)
-                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                            OverviewRow("Total lent", summary.lentPrincipalMinor, hideAmounts)
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(
+                                "Overdue",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.onErrorContainer
+                            )
+                            Text(
+                                "${summary.overdueCount} ${if (summary.overdueCount == 1) "entry" else "entries"} · ${displayMoney(summary.overdueOutstandingMinor, hideAmounts)}",
+                                style = MaterialTheme.typography.bodySmall.tabular,
+                                color = MaterialTheme.colorScheme.onErrorContainer
+                            )
                         }
-                        if (summary.overdueCount > 0) {
-                            Surface(
-                                color = MaterialTheme.colorScheme.errorContainer,
-                                shape = RoundedCornerShape(18.dp),
-                                shadowElevation = 0.dp,
-                                tonalElevation = 0.dp
-                            ) {
-                                Row(
-                                    Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 16.dp, vertical = 12.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                        Text(
-                                            "Overdue",
-                                            style = MaterialTheme.typography.labelLarge,
-                                            color = MaterialTheme.colorScheme.onErrorContainer
-                                        )
-                                        Text(
-                                            "${summary.overdueCount} ${if (summary.overdueCount == 1) "entry" else "entries"} · ${displayMoney(summary.overdueOutstandingMinor, hideAmounts)}",
-                                            style = MaterialTheme.typography.bodySmall.tabular,
-                                            color = MaterialTheme.colorScheme.onErrorContainer
-                                        )
-                                    }
-                                    TextButton(onClick = onOpenBorrowed) {
-                                        Text("Review", color = MaterialTheme.colorScheme.onErrorContainer)
-                                    }
-                                }
-                            }
+                        TextButton(onClick = onOpenBorrowed) {
+                            Text("Review", color = MaterialTheme.colorScheme.onErrorContainer)
                         }
                     }
                 }
@@ -337,6 +322,8 @@ fun DashboardScreen(
                 }
             }
         }
+
+        item { AppFooter() }
     }
 
     selectedLoan?.let { loan ->

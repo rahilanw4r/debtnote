@@ -63,6 +63,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.app.NotificationManagerCompat
 import androidx.hilt.navigation.compose.hiltViewModel
+import com.bootscreen.debtnote.core.designsystem.AppFooter
 import com.bootscreen.debtnote.core.designsystem.CalendarBuddyIllustration
 import com.bootscreen.debtnote.core.designsystem.DebtNoteCard
 import com.bootscreen.debtnote.core.designsystem.LocalDebtNoteAccents
@@ -178,6 +179,7 @@ fun CalendarScreen(viewModel: LedgerViewModel = hiltViewModel()) {
                             ScheduleEntryCard(entry, onClick = { details = entry })
                         }
                     }
+                    item { AppFooter() }
                 }
             }
             CalendarMode.TIMELINE -> {
@@ -400,6 +402,7 @@ private fun DefaultScheduleTab(
                 )
             }
         }
+        AppFooter()
     }
 }
 
@@ -586,6 +589,7 @@ private fun TimelineView(
                 }
             }
         }
+        item { AppFooter() }
     }
 }
 

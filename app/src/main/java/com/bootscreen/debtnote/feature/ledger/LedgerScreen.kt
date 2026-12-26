@@ -12,6 +12,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -92,6 +93,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.compose.foundation.shape.CircleShape
+import com.bootscreen.debtnote.core.designsystem.AppFooter
 import com.bootscreen.debtnote.core.designsystem.DebtNoteCard
 import com.bootscreen.debtnote.core.designsystem.EmptyLedgerIllustration
 import com.bootscreen.debtnote.core.designsystem.InitialsAvatar
@@ -227,13 +229,13 @@ fun LedgerScreen(
             Row(
                 Modifier
                     .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
                     .padding(horizontal = 20.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 FilterMenu(filter = filter, onSelect = { filter = it })
                 SortMenu(sort = sort, onSelect = { sort = it })
-                Spacer(Modifier.weight(1f))
                 Surface(
                     onClick = { hidePaid = !hidePaid },
                     shape = CircleShape,
@@ -242,9 +244,11 @@ fun LedgerScreen(
                 ) {
                     Text(
                         text = if (hidePaid) "Show paid" else "Hide paid",
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurface
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        softWrap = false
                     )
                 }
             }
@@ -284,6 +288,7 @@ fun LedgerScreen(
                             onDelete = { deleting = loan }
                         )
                     }
+                    item { AppFooter() }
                 }
             }
         }
@@ -487,11 +492,13 @@ private fun EmptyLedger(
     val accents = LocalDebtNoteAccents.current
     val filteredEmpty = hasEntries && !hasSearch
     val accent = if (type == LoanType.BORROWED) accents.orange else accents.lavender
-    Box(
+    Column(
         modifier = Modifier
             .fillMaxSize()
+            .verticalScroll(rememberScrollState())
             .padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 116.dp),
-        contentAlignment = Alignment.Center
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(20.dp)
     ) {
         DebtNoteCard(cornerRadius = 28.dp) {
             Column(
@@ -541,6 +548,7 @@ private fun EmptyLedger(
                 }
             }
         }
+        AppFooter()
     }
 }
 
