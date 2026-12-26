@@ -24,19 +24,19 @@ class MainNavigationTest {
         // CI runs on a software-emulated CPU, so the first screen and database can be very slow.
         clickText("Continue", timeoutMillis = FIRST_SCREEN_TIMEOUT_MS)
         clickText("Get started")
-        assertTextEventually("Your money, at a glance", timeoutMillis = FIRST_SCREEN_TIMEOUT_MS)
+        assertTextEventually("Money at a glance", timeoutMillis = FIRST_SCREEN_TIMEOUT_MS)
 
-        clickText("Borrowed")
+        clickDescription("Borrowed")
         assertTextEventually("Nothing borrowed yet")
-        clickDescription("Add entry")
+        clickDescription("Quick add")
+        clickText("Money borrowed")
         assertTextEventually("Add borrowed money")
         clickText("Cancel")
 
-        clickText("Lent")
+        clickDescription("Lent")
         assertTextEventually("No money lent yet")
 
-        waitForText("Calendar")
-        composeRule.onAllNodesWithText("Calendar").onLast().performClick()
+        clickDescription("Calendar")
         assertTextEventually("See what is due and when.")
 
         clickDescription("Settings")
@@ -45,7 +45,7 @@ class MainNavigationTest {
         // Exercise instant Dark (AMOLED) mode transition and restore the system theme.
         clickText("Dark")
         assertTextEventually("About DebtNote")
-        clickText("System default")
+        clickText("System")
 
         clickText("Privacy policy")
         assertTextEventually("DebtNote is designed to keep your financial records on your device.")

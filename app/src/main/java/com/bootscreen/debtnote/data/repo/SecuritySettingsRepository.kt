@@ -19,7 +19,7 @@ data class SecuritySettings(
     val hideDashboardAmounts: Boolean = false,
     val secureRecents: Boolean = false,
     val showNetPosition: Boolean = false,
-    val themeMode: String = "SYSTEM",
+    val themeMode: String = "DARK",
     val onboardingComplete: Boolean = false
 )
 
@@ -40,7 +40,7 @@ class SecuritySettingsRepository @Inject constructor(
             hideDashboardAmounts = prefs[hideAmountsKey] ?: false,
             secureRecents = prefs[secureRecentsKey] ?: false,
             showNetPosition = prefs[showNetPositionKey] ?: false,
-            themeMode = prefs[themeModeKey] ?: "SYSTEM",
+            themeMode = prefs[themeModeKey] ?: "DARK",
             onboardingComplete = prefs[onboardingCompleteKey] ?: false
         )
     }
