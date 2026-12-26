@@ -2,7 +2,7 @@
 <resources>
     <style name="Theme.DebtNote" parent="@android:style/Theme.Material.NoActionBar">
         <item name="android:fontFamily">sans</item>
-        <item name="android:colorAccent">#E09680</item>
+        <item name="android:colorAccent">#FF9838</item>
         <item name="android:statusBarColor">#000000</item>
         <item name="android:navigationBarColor">#000000</item>
         <item name="android:windowLightStatusBar">false</item>
@@ -10,7 +10,7 @@
     <style name="Theme.DebtNote.Starting" parent="Theme.SplashScreen">
         <item name="windowSplashScreenBackground">#000000</item>
         <item name="windowSplashScreenAnimatedIcon">@drawable/ic_launcher_foreground</item>
-        <item name="windowSplashScreenIconBackgroundColor">#A6523E</item>
+        <item name="windowSplashScreenIconBackgroundColor">#141414</item>
         <item name="postSplashScreenTheme">@style/Theme.DebtNote</item>
     </style>
 </resources>

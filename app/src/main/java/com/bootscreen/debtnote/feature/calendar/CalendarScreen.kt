@@ -8,6 +8,7 @@ import android.os.Build
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -34,17 +35,14 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ChevronLeft
 import androidx.compose.material.icons.outlined.ChevronRight
-import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.RadioButton
-import androidx.compose.material3.Tab
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -61,10 +59,15 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.app.NotificationManagerCompat
 import androidx.hilt.navigation.compose.hiltViewModel
+import com.bootscreen.debtnote.core.designsystem.CalendarBuddyIllustration
 import com.bootscreen.debtnote.core.designsystem.DebtNoteCard
+import com.bootscreen.debtnote.core.designsystem.LocalDebtNoteAccents
+import com.bootscreen.debtnote.core.designsystem.PillPrimaryButton
+import com.bootscreen.debtnote.core.designsystem.PillSegmentedControl
 import com.bootscreen.debtnote.core.designsystem.tabular
 import com.bootscreen.debtnote.core.money.Money
 import com.bootscreen.debtnote.core.money.MoneyFormatter
@@ -94,60 +97,85 @@ fun CalendarScreen(viewModel: LedgerViewModel = hiltViewModel()) {
     var details by remember { mutableStateOf<ScheduledLoan?>(null) }
 
     Column(Modifier.fillMaxSize()) {
-        Text(
-            "See what is due and when.",
-            modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-        PrimaryTabRow(
-            selectedTabIndex = mode.ordinal,
-            containerColor = MaterialTheme.colorScheme.background
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Tab(selected = mode == CalendarMode.MONTH, onClick = { mode = CalendarMode.MONTH }, text = { Text("Month") })
-            Tab(selected = mode == CalendarMode.TIMELINE, onClick = { mode = CalendarMode.TIMELINE }, text = { Text("Timeline") })
-            Tab(selected = mode == CalendarMode.SCHEDULE, onClick = { mode = CalendarMode.SCHEDULE }, text = { Text("Schedule") })
+            Text(
+                "See what is due and when.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            PillSegmentedControl(
+                options = listOf("Month", "Timeline", "Schedule"),
+                selectedIndex = mode.ordinal,
+                onSelect = { mode = CalendarMode.entries[it] }
+            )
         }
+
         when (mode) {
             CalendarMode.MONTH -> {
-                MonthView(
-                    month = visibleMonth,
-                    today = today,
-                    selectedDate = selectedDate,
-                    entries = entries,
-                    onPrevious = {
-                        val month = visibleMonth.minusMonths(1)
-                        visibleMonth = month
-                        selectedDate = month.atDay(minOf(selectedDate.dayOfMonth, month.lengthOfMonth()))
-                    },
-                    onNext = {
-                        val month = visibleMonth.plusMonths(1)
-                        visibleMonth = month
-                        selectedDate = month.atDay(minOf(selectedDate.dayOfMonth, month.lengthOfMonth()))
-                    },
-                    onSelectDate = { selectedDate = it }
-                )
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 val selectedEntries = CalendarSchedule.entriesForDate(entries, selectedDate)
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        selectedDate.format(DateTimeFormatter.ofPattern("EEEE, d MMMM")),
-                        modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 14.dp, bottom = 8.dp),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold
-                    )
+                LazyColumn(
+                    modifier = Modifier.weight(1f),
+                    contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 6.dp, bottom = 116.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    item {
+                        MonthView(
+                            month = visibleMonth,
+                            today = today,
+                            selectedDate = selectedDate,
+                            entries = entries,
+                            onPrevious = {
+                                val month = visibleMonth.minusMonths(1)
+                                visibleMonth = month
+                                selectedDate = month.atDay(minOf(selectedDate.dayOfMonth, month.lengthOfMonth()))
+                            },
+                            onNext = {
+                                val month = visibleMonth.plusMonths(1)
+                                visibleMonth = month
+                                selectedDate = month.atDay(minOf(selectedDate.dayOfMonth, month.lengthOfMonth()))
+                            },
+                            onSelectDate = { selectedDate = it }
+                        )
+                    }
+                    item {
+                        Text(
+                            selectedDate.format(DateTimeFormatter.ofPattern("EEEE, d MMMM")),
+                            modifier = Modifier.padding(top = 6.dp),
+                            style = MaterialTheme.typography.titleLarge
+                        )
+                    }
                     if (selectedEntries.isEmpty()) {
-                        Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.TopCenter) {
-                            Text("No repayments due on this day.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        item {
+                            DebtNoteCard(cornerRadius = 24.dp) {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(24.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    CalendarBuddyIllustration(size = 72.dp)
+                                    Text(
+                                        "No repayments due",
+                                        style = MaterialTheme.typography.titleSmall
+                                    )
+                                    Text(
+                                        "Enjoy a quiet day.",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        textAlign = TextAlign.Center
+                                    )
+                                }
+                            }
                         }
                     } else {
-                        LazyColumn(
-                            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 20.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            items(selectedEntries, key = { it.loan.id }) { entry ->
-                                ScheduleEntryCard(entry, onClick = { details = entry })
-                            }
+                        items(selectedEntries, key = { it.loan.id }) { entry ->
+                            ScheduleEntryCard(entry, onClick = { details = entry })
                         }
                     }
                 }
@@ -181,6 +209,7 @@ private fun DefaultScheduleTab(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+    val accents = LocalDebtNoteAccents.current
     val rules by viewModel.reminderRulesFlow.collectAsState()
     val reminderSettings by viewModel.reminderSettingsFlow.collectAsState()
     val global = rules.filter { it.loanId == null && it.enabled }
@@ -197,37 +226,52 @@ private fun DefaultScheduleTab(
     val notificationLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
 
     Column(
-        modifier = modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(20.dp),
+        modifier = modifier
+            .fillMaxWidth()
+            .verticalScroll(rememberScrollState())
+            .padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 116.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         savedBanner?.let { banner ->
             DebtNoteCard(
-                cornerRadius = 14.dp,
-                containerColor = MaterialTheme.colorScheme.secondaryContainer
+                cornerRadius = 20.dp,
+                containerColor = accents.mintContainer
             ) {
                 Row(
-                    Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 18.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
                         banner,
                         modifier = Modifier.weight(1f),
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSecondaryContainer,
-                        fontWeight = FontWeight.Medium
+                        color = accents.mint,
+                        fontWeight = FontWeight.SemiBold
                     )
                     TextButton(onClick = { savedBanner = null }) { Text("Dismiss") }
                 }
             }
         }
 
-        DebtNoteCard {
-            Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        DebtNoteCard(cornerRadius = 24.dp) {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(20.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
                 Text("Notification access", style = MaterialTheme.typography.titleMedium)
                 val enabled = NotificationManagerCompat.from(context).areNotificationsEnabled()
-                Text(if (enabled) "Notifications are enabled." else "Notifications are blocked.")
+                Text(
+                    if (enabled) "Notifications are enabled." else "Notifications are blocked.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
                 if (!enabled) {
-                    Button(
+                    PillPrimaryButton(
+                        text = "Enable notifications",
                         onClick = {
                             if (Build.VERSION.SDK_INT >= 33) {
                                 notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
@@ -238,8 +282,9 @@ private fun DefaultScheduleTab(
                                 )
                             }
                         },
-                        shape = RoundedCornerShape(14.dp)
-                    ) { Text("Enable notifications") }
+                        modifier = Modifier.fillMaxWidth(),
+                        height = 46.dp
+                    )
                 }
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                     val exact = context.getSystemService(AlarmManager::class.java).canScheduleExactAlarms()
@@ -262,11 +307,16 @@ private fun DefaultScheduleTab(
             }
         }
 
-        DebtNoteCard {
-            Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        DebtNoteCard(cornerRadius = 24.dp) {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(20.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
                 Text("Default schedule", style = MaterialTheme.typography.titleMedium)
                 Text(
-                    "Choose any combination from 0 to 30 days before the due date. The default is 3 days, 1 day and the due date at 9:00 AM.",
+                    "Choose any combination from 0 to 30 days before the due date.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -279,7 +329,13 @@ private fun DefaultScheduleTab(
                         FilterChip(
                             selected = day in selectedDays,
                             onClick = { selectedDays = if (day in selectedDays) selectedDays - day else selectedDays + day },
-                            label = { Text(if (day == 0) "Due date" else "${day}d") }
+                            label = { Text(if (day == 0) "Due date" else "${day}d") },
+                            shape = CircleShape,
+                            colors = FilterChipDefaults.filterChipColors(
+                                containerColor = accents.pill,
+                                selectedContainerColor = MaterialTheme.colorScheme.primary,
+                                selectedLabelColor = MaterialTheme.colorScheme.onPrimary
+                            )
                         )
                     }
                 }
@@ -289,14 +345,14 @@ private fun DefaultScheduleTab(
                     modifier = Modifier.fillMaxWidth(),
                     label = { Text("Time (24-hour HH:MM)") },
                     singleLine = true,
-                    shape = RoundedCornerShape(12.dp)
+                    shape = RoundedCornerShape(18.dp)
                 )
                 Text("Overdue nudges", style = MaterialTheme.typography.titleSmall)
                 listOf(null, 1, 2, 7).forEach { interval ->
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(10.dp))
+                            .clip(RoundedCornerShape(14.dp))
                             .clickable { overdueEveryDays = interval },
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -310,7 +366,8 @@ private fun DefaultScheduleTab(
                                 1 -> "Every day"
                                 2 -> "Every 2 days"
                                 else -> "Weekly"
-                            }
+                            },
+                            style = MaterialTheme.typography.bodyMedium
                         )
                     }
                 }
@@ -322,14 +379,15 @@ private fun DefaultScheduleTab(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(10.dp))
+                        .clip(RoundedCornerShape(14.dp))
                         .clickable { hideSensitive = !hideSensitive },
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Checkbox(hideSensitive, { hideSensitive = it })
-                    Text("Hide names and amounts on the lock screen")
+                    Text("Hide names and amounts on the lock screen", style = MaterialTheme.typography.bodyMedium)
                 }
-                Button(
+                PillPrimaryButton(
+                    text = "Save schedule",
                     onClick = {
                         parseTime(time)?.let {
                             viewModel.saveGlobalReminderSettings(selectedDays, it, overdueEveryDays, hideSensitive)
@@ -338,8 +396,8 @@ private fun DefaultScheduleTab(
                     },
                     enabled = selectedDays.isNotEmpty() && parseTime(time) != null,
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(14.dp)
-                ) { Text("Save schedule") }
+                    height = 50.dp
+                )
             }
         }
     }
@@ -365,81 +423,108 @@ private fun MonthView(
     onNext: () -> Unit,
     onSelectDate: (LocalDate) -> Unit
 ) {
-    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onPrevious) { Icon(Icons.Outlined.ChevronLeft, contentDescription = "Previous month") }
-            Text(
-                month.format(DateTimeFormatter.ofPattern("MMMM yyyy")),
-                modifier = Modifier.weight(1f),
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold
-            )
-            IconButton(onClick = onNext) { Icon(Icons.Outlined.ChevronRight, contentDescription = "Next month") }
-        }
-        Row(Modifier.fillMaxWidth()) {
-            listOf("M", "T", "W", "T", "F", "S", "S").forEach { day ->
-                Box(Modifier.weight(1f).height(26.dp), contentAlignment = Alignment.Center) {
-                    Text(day, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    val accents = LocalDebtNoteAccents.current
+    DebtNoteCard(cornerRadius = 26.dp) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 18.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Surface(
+                    onClick = onPrevious,
+                    modifier = Modifier.size(36.dp),
+                    shape = CircleShape,
+                    color = accents.pill,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(Icons.Outlined.ChevronLeft, contentDescription = "Previous month", modifier = Modifier.size(18.dp))
+                    }
+                }
+                Text(
+                    month.format(DateTimeFormatter.ofPattern("MMMM yyyy")),
+                    modifier = Modifier.weight(1f),
+                    style = MaterialTheme.typography.titleMedium,
+                    textAlign = TextAlign.Center
+                )
+                Surface(
+                    onClick = onNext,
+                    modifier = Modifier.size(36.dp),
+                    shape = CircleShape,
+                    color = accents.pill,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(Icons.Outlined.ChevronRight, contentDescription = "Next month", modifier = Modifier.size(18.dp))
+                    }
                 }
             }
-        }
-        CalendarSchedule.monthCells(month).chunked(7).forEach { week ->
             Row(Modifier.fillMaxWidth()) {
-                week.forEach { date ->
-                    Box(Modifier.weight(1f).aspectRatio(1f), contentAlignment = Alignment.Center) {
-                        if (date != null) {
-                            val selected = date == selectedDate
-                            val isToday = date == today
-                            val hasBorrowed = CalendarSchedule.hasTypeOnDate(entries, date, LoanType.BORROWED)
-                            val hasLent = CalendarSchedule.hasTypeOnDate(entries, date, LoanType.LENT)
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .padding(2.dp)
-                                    .clip(CircleShape)
-                                    .background(
-                                        if (selected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent,
-                                        CircleShape
-                                    )
-                                    .then(
-                                        if (isToday && !selected) {
-                                            Modifier.border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.5f), CircleShape)
-                                        } else {
-                                            Modifier
+                listOf("M", "T", "W", "T", "F", "S", "S").forEach { day ->
+                    Box(Modifier.weight(1f).height(26.dp), contentAlignment = Alignment.Center) {
+                        Text(day, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
+            CalendarSchedule.monthCells(month).chunked(7).forEach { week ->
+                Row(Modifier.fillMaxWidth()) {
+                    week.forEach { date ->
+                        Box(Modifier.weight(1f).aspectRatio(1f), contentAlignment = Alignment.Center) {
+                            if (date != null) {
+                                val selected = date == selectedDate
+                                val isToday = date == today
+                                val hasBorrowed = CalendarSchedule.hasTypeOnDate(entries, date, LoanType.BORROWED)
+                                val hasLent = CalendarSchedule.hasTypeOnDate(entries, date, LoanType.LENT)
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .padding(2.dp)
+                                        .clip(CircleShape)
+                                        .background(
+                                            if (selected) MaterialTheme.colorScheme.primary else Color.Transparent,
+                                            CircleShape
+                                        )
+                                        .then(
+                                            if (isToday && !selected) {
+                                                Modifier.border(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.45f), CircleShape)
+                                            } else {
+                                                Modifier
+                                            }
+                                        )
+                                        .semantics {
+                                            contentDescription = date.format(DateTimeFormatter.ofPattern("EEEE, d MMMM yyyy")) +
+                                                if (selected) ", selected" else ""
                                         }
+                                        .clickable { onSelectDate(date) },
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.Center
+                                ) {
+                                    Text(
+                                        date.dayOfMonth.toString(),
+                                        style = MaterialTheme.typography.bodySmall.tabular,
+                                        fontWeight = if (selected || isToday) FontWeight.Bold else FontWeight.Normal,
+                                        color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
                                     )
-                                    .semantics {
-                                        contentDescription = date.format(DateTimeFormatter.ofPattern("EEEE, d MMMM yyyy")) +
-                                            if (selected) ", selected" else ""
+                                    Row(horizontalArrangement = Arrangement.spacedBy(3.dp), modifier = Modifier.height(5.dp)) {
+                                        if (hasBorrowed) Box(Modifier.size(4.5.dp).background(if (selected) MaterialTheme.colorScheme.onPrimary else accents.orange, CircleShape))
+                                        if (hasLent) Box(Modifier.size(4.5.dp).background(if (selected) MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.6f) else accents.lavender, CircleShape))
                                     }
-                                    .clickable { onSelectDate(date) },
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.Center
-                            ) {
-                                Text(
-                                    date.dayOfMonth.toString(),
-                                    style = MaterialTheme.typography.bodyMedium.tabular,
-                                    fontWeight = if (selected || isToday) FontWeight.Bold else FontWeight.Normal,
-                                    color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
-                                )
-                                Row(horizontalArrangement = Arrangement.spacedBy(3.dp), modifier = Modifier.height(6.dp)) {
-                                    if (hasBorrowed) Box(Modifier.size(5.dp).background(MaterialTheme.colorScheme.primary, CircleShape))
-                                    if (hasLent) Box(Modifier.size(5.dp).background(MaterialTheme.colorScheme.secondary, CircleShape))
                                 }
                             }
                         }
                     }
                 }
             }
-        }
-        Spacer(Modifier.height(6.dp))
-        Row(
-            modifier = Modifier.padding(horizontal = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            LegendDot(MaterialTheme.colorScheme.primary, "You pay")
-            LegendDot(MaterialTheme.colorScheme.secondary, "You receive")
+            Row(
+                modifier = Modifier.padding(top = 6.dp, start = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                LegendDot(accents.orange, "You pay")
+                LegendDot(accents.lavender, "You receive")
+            }
         }
     }
 }
@@ -462,8 +547,8 @@ private fun TimelineView(
     val groups = CalendarSchedule.timelineGroups(entries, today)
     LazyColumn(
         modifier = modifier.fillMaxWidth(),
-        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 116.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         TimelineGroup.entries.forEach { group ->
             val groupEntries = groups[group].orEmpty()
@@ -471,9 +556,8 @@ private fun TimelineView(
                 item(key = "header_${group.name}") {
                     Text(
                         group.title,
-                        modifier = Modifier.padding(top = 4.dp),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold
+                        modifier = Modifier.padding(top = 6.dp),
+                        style = MaterialTheme.typography.titleLarge
                     )
                 }
                 items(groupEntries, key = { it.loan.id }) { entry ->
@@ -483,8 +567,22 @@ private fun TimelineView(
         }
         if (entries.isEmpty()) {
             item {
-                Box(Modifier.fillMaxWidth().padding(vertical = 40.dp), contentAlignment = Alignment.Center) {
-                    Text("No unpaid repayments to show.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                DebtNoteCard(cornerRadius = 26.dp) {
+                    Column(
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(28.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        CalendarBuddyIllustration(size = 84.dp)
+                        Text("No unpaid repayments", style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            "Your schedule is completely clear.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                 }
             }
         }
@@ -493,28 +591,32 @@ private fun TimelineView(
 
 @Composable
 private fun ScheduleEntryCard(entry: ScheduledLoan, onClick: () -> Unit) {
+    val accents = LocalDebtNoteAccents.current
     val isBorrowed = entry.loan.type == LoanType.BORROWED
     DebtNoteCard(
         modifier = Modifier.fillMaxWidth(),
         onClick = onClick,
-        cornerRadius = 16.dp
+        cornerRadius = 22.dp
     ) {
         Row(
-            Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp, vertical = 16.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Box(
-                Modifier.size(8.dp).background(
-                    if (isBorrowed) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondary,
-                    CircleShape
-                )
+                Modifier
+                    .size(9.dp)
+                    .background(
+                        if (isBorrowed) accents.orange else accents.lavender,
+                        CircleShape
+                    )
             )
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
                     entry.loan.counterpartyName,
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.SemiBold,
+                    style = MaterialTheme.typography.titleSmall,
                     maxLines = 1
                 )
                 Text(
@@ -526,8 +628,8 @@ private fun ScheduleEntryCard(entry: ScheduledLoan, onClick: () -> Unit) {
             }
             Text(
                 MoneyFormatter.format(Money(entry.outstandingMinor)),
-                style = MaterialTheme.typography.titleSmall.tabular,
-                fontWeight = FontWeight.SemiBold
+                style = MaterialTheme.typography.titleMedium.tabular,
+                fontWeight = FontWeight.Bold
             )
         }
     }

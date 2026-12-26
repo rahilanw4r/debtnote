@@ -52,6 +52,9 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.bootscreen.debtnote.BuildConfig
 import com.bootscreen.debtnote.core.designsystem.DebtNoteCard
+import com.bootscreen.debtnote.core.designsystem.PillPrimaryButton
+import com.bootscreen.debtnote.core.designsystem.PillSecondaryButton
+import com.bootscreen.debtnote.core.designsystem.PillSegmentedControl
 import com.bootscreen.debtnote.feature.ledger.LedgerViewModel
 
 @Composable
@@ -218,40 +221,29 @@ fun ReminderSettingsScreen(viewModel: LedgerViewModel = hiltViewModel()) {
     }
 
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 36.dp),
+        verticalArrangement = Arrangement.spacedBy(18.dp)
     ) {
-        DebtNoteCard {
-            Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        DebtNoteCard(cornerRadius = 24.dp) {
+            Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text("Appearance", style = MaterialTheme.typography.titleMedium)
                 Text(
                     "Changes apply immediately. Dark mode uses true AMOLED black.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                listOf(
-                    "SYSTEM" to "System default",
-                    "LIGHT" to "Light",
-                    "DARK" to "Dark"
-                ).forEach { (value, label) ->
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(10.dp))
-                            .clickable { viewModel.saveThemeMode(value) },
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        RadioButton(
-                            selected = activeThemeMode == value,
-                            onClick = { viewModel.saveThemeMode(value) }
-                        )
-                        Text(label, style = MaterialTheme.typography.bodyMedium)
-                    }
-                }
+                val modes = listOf("SYSTEM", "LIGHT", "DARK")
+                val labels = listOf("System", "Light", "Dark")
+                val selectedIndex = modes.indexOf(activeThemeMode).coerceAtLeast(2)
+                PillSegmentedControl(
+                    options = labels,
+                    selectedIndex = selectedIndex,
+                    onSelect = { viewModel.saveThemeMode(modes[it]) }
+                )
             }
         }
 
-        Text("Privacy & security", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+        Text("Privacy & security", style = MaterialTheme.typography.titleLarge)
 
         DebtNoteCard {
             Row(
@@ -388,20 +380,18 @@ fun ReminderSettingsScreen(viewModel: LedgerViewModel = hiltViewModel()) {
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                Button(
+                PillPrimaryButton(
+                    text = "Export encrypted backup",
                     onClick = { exportLauncher.launch("DebtNote-backup.debtnote") },
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(14.dp)
-                ) {
-                    Text("Export encrypted backup")
-                }
-                OutlinedButton(
+                    height = 50.dp
+                )
+                PillSecondaryButton(
+                    text = "Restore encrypted backup",
                     onClick = { importLauncher.launch(arrayOf("application/octet-stream", "*/*")) },
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(14.dp)
-                ) {
-                    Text("Restore encrypted backup")
-                }
+                    height = 50.dp
+                )
                 if (backupStatus != null) {
                     Text(backupStatus!!, style = MaterialTheme.typography.bodySmall)
                     TextButton(onClick = viewModel::clearBackupStatus) { Text("Dismiss") }
