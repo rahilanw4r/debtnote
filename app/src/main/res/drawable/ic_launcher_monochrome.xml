@@ -1,0 +1,18 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Clean monochrome serrated receipt silhouette for Android 13+ themed icons -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M36,28h32c2.8,0 5,2.2 5,5v41l-6,-4.5 -5.3,4.5 -5.3,-4.5 -5.4,4.5 -5.3,-4.5 -5.3,4.5 -4.4,-3.3v-37.7c0,-2.8 2.2,-5 5,-5zM41,42a2.5,2.5 0,1 0,0 5h22a2.5,2.5 0,1 0,0 -5zM41,51a2.5,2.5 0,1 0,0 5h22a2.5,2.5 0,1 0,0 -5zM41,60a2.5,2.5 0,1 0,0 5h14a2.5,2.5 0,1 0,0 -5z"
+        android:fillType="evenOdd" />
+    <!-- Bold checkmark accent -->
+    <path
+        android:pathData="M61,68l6,6 11,-12"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="5.5"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+</vector>
