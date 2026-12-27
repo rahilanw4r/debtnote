@@ -10,7 +10,9 @@ import android.view.WindowManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.biometric.BiometricManager
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -21,6 +23,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -32,6 +35,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -53,6 +57,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import com.bootscreen.debtnote.BuildConfig
 import com.bootscreen.debtnote.core.designsystem.AppFooter
 import com.bootscreen.debtnote.core.designsystem.DebtNoteCard
+import com.bootscreen.debtnote.core.designsystem.LocalDebtNoteAccents
 import com.bootscreen.debtnote.core.designsystem.PillPrimaryButton
 import com.bootscreen.debtnote.core.designsystem.PillSecondaryButton
 import com.bootscreen.debtnote.core.designsystem.PillSegmentedControl
@@ -288,6 +293,57 @@ fun ReminderSettingsScreen(viewModel: LedgerViewModel = hiltViewModel()) {
                             else viewModel.saveSecuritySettings(false, security.hideDashboardAmounts, security.secureRecents)
                         }
                     )
+                }
+
+                if (security.appLockEnabled) {
+                    val accents = LocalDebtNoteAccents.current
+                    val options = listOf(
+                        0 to "Now",
+                        30 to "30s",
+                        60 to "1 min",
+                        300 to "5 min",
+                        900 to "15 min"
+                    )
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = 6.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            "Lock after leaving app",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            options.forEach { (seconds, label) ->
+                                val selected = security.appLockTimeoutSeconds == seconds
+                                Surface(
+                                    onClick = { viewModel.saveAppLockTimeout(seconds) },
+                                    shape = CircleShape,
+                                    color = if (selected) MaterialTheme.colorScheme.primary else accents.pill,
+                                    border = if (selected) null else BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                                    shadowElevation = 0.dp,
+                                    tonalElevation = 0.dp
+                                ) {
+                                    Text(
+                                        text = label,
+                                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                        color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 1,
+                                        softWrap = false
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
 
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)

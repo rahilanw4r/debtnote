@@ -91,8 +91,7 @@ class MainActivity : FragmentActivity() {
     @Inject lateinit var securitySettings: SecuritySettingsRepository
     private var unlocked by mutableStateOf(false)
     private var lockEnabled = false
-    private var needsUnlock = false
-    private var firstStart = true
+    private var backgroundedAtMillis = 0L
     private var isAuthenticating = false
     private var settingsLoaded = false
     private var appSettings by mutableStateOf(SecuritySettings())
@@ -126,7 +125,6 @@ class MainActivity : FragmentActivity() {
                 if (!settingsLoaded) {
                     settingsLoaded = true
                     if (lockEnabled) {
-                        needsUnlock = true
                         authenticate()
                     } else {
                         unlocked = true
@@ -138,15 +136,26 @@ class MainActivity : FragmentActivity() {
 
     override fun onStart() {
         super.onStart()
-        if (!firstStart && needsUnlock && lockEnabled) authenticate()
-        firstStart = false
+        if (settingsLoaded && lockEnabled && backgroundedAtMillis > 0L) {
+            val elapsedMs = android.os.SystemClock.elapsedRealtime() - backgroundedAtMillis
+            val timeoutMs = appSettings.appLockTimeoutSeconds * 1000L
+            backgroundedAtMillis = 0L
+            if (elapsedMs >= timeoutMs) {
+                unlocked = false
+                authenticate()
+            }
+        } else {
+            backgroundedAtMillis = 0L
+        }
     }
 
     override fun onStop() {
         super.onStop()
-        if (!isChangingConfigurations && lockEnabled && !isAuthenticating) {
-            unlocked = false
-            needsUnlock = true
+        if (!isChangingConfigurations && lockEnabled && unlocked && !isAuthenticating) {
+            backgroundedAtMillis = android.os.SystemClock.elapsedRealtime()
+            if (appSettings.appLockTimeoutSeconds == 0) {
+                unlocked = false
+            }
         }
     }
 
@@ -165,12 +174,10 @@ class MainActivity : FragmentActivity() {
                 override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
                     isAuthenticating = false
                     unlocked = true
-                    needsUnlock = false
                 }
 
                 override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
                     isAuthenticating = false
-                    needsUnlock = false
                 }
             }
         )
@@ -310,12 +317,14 @@ private fun DebtNoteRoot() {
                 MainDestination.BORROWED -> LedgerScreen(
                     initialType = LoanType.BORROWED,
                     showTypeTabs = false,
-                    openAddTrigger = borrowedAddTrigger
+                    openAddTrigger = borrowedAddTrigger,
+                    onAddTriggerConsumed = { borrowedAddTrigger = 0 }
                 )
                 MainDestination.LENT -> LedgerScreen(
                     initialType = LoanType.LENT,
                     showTypeTabs = false,
-                    openAddTrigger = lentAddTrigger
+                    openAddTrigger = lentAddTrigger,
+                    onAddTriggerConsumed = { lentAddTrigger = 0 }
                 )
                 MainDestination.CALENDAR -> CalendarScreen()
                 MainDestination.SETTINGS -> ReminderSettingsScreen()
@@ -475,7 +484,14 @@ private fun QuickCreateSheetContent(
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            SparkBuddyIcon(tint = accents.lavender, size = 36.dp)
+            IconTile(
+                icon = Icons.Outlined.Add,
+                tint = accents.orange,
+                containerColor = accents.orangeContainer,
+                size = 40.dp,
+                iconSize = 22.dp,
+                cornerRadius = 14.dp
+            )
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text("Quick add", style = MaterialTheme.typography.titleLarge)
                 Text(

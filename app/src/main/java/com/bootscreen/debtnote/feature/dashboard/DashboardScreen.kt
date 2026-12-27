@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -89,8 +90,8 @@ fun DashboardScreen(
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 116.dp),
-        verticalArrangement = Arrangement.spacedBy(20.dp)
+        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 112.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         // Hero welcome card with ultra-bold figure and cute coin buddy
         item {
@@ -247,7 +248,10 @@ fun DashboardScreen(
 
         // Upcoming section header with pill segmented toggle
         item {
-            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Column(
+                modifier = Modifier.padding(top = 8.dp, bottom = 2.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
                 Text(
                     "Upcoming",
                     style = MaterialTheme.typography.titleLarge
@@ -286,22 +290,25 @@ fun DashboardScreen(
                 }
             }
         } else {
-            items(summary.upcoming, key = { it.loan.id }) { entry ->
+            itemsIndexed(
+                summary.upcoming,
+                key = { index, entry -> "upcoming_${entry.loan.id}_${entry.nextDueDate}_$index" }
+            ) { _, entry ->
                 val isBorrowed = entry.loan.type == LoanType.BORROWED
                 val accent = if (isBorrowed) accents.orange else accents.lavender
                 DebtNoteCard(
-                    cornerRadius = 24.dp,
+                    cornerRadius = 22.dp,
                     onClick = { selectedLoan = entry.loan }
                 ) {
                     Row(
                         Modifier
                             .fillMaxWidth()
-                            .padding(20.dp),
+                            .padding(horizontal = 18.dp, vertical = 14.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        InitialsAvatar(name = entry.loan.counterpartyName, accentColor = accent, size = 44.dp)
-                        Spacer(Modifier.width(14.dp))
-                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        InitialsAvatar(name = entry.loan.counterpartyName, accentColor = accent, size = 42.dp)
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Text(
                                 entry.loan.counterpartyName,
                                 style = MaterialTheme.typography.titleSmall

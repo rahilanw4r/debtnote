@@ -131,6 +131,7 @@ fun LedgerScreen(
     initialType: LoanType = LoanType.BORROWED,
     showTypeTabs: Boolean = true,
     openAddTrigger: Int = 0,
+    onAddTriggerConsumed: () -> Unit = {},
     prefillNote: String? = null,
     onConsumePrefill: () -> Unit = {},
     viewModel: LedgerViewModel = hiltViewModel()
@@ -156,6 +157,7 @@ fun LedgerScreen(
             editing = null
             formPrefillNote = prefillNote
             if (prefillNote != null) onConsumePrefill()
+            onAddTriggerConsumed()
             showForm = true
         }
     }

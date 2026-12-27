@@ -300,73 +300,68 @@ fun EmptyLedgerIllustration(
 }
 
 /**
- * Minimal centered footer shown at the bottom of every scrollable screen.
- * Uses DebtNote's own AMOLED palette with a warm orange developer credit and Buy me a Coffee link.
+ * Compact, subtle centered footer blended into the bottom of every scrollable screen.
  */
 @Composable
 fun AppFooter(modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val accents = LocalDebtNoteAccents.current
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f)
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .padding(top = 12.dp, bottom = 8.dp),
+            .padding(top = 18.dp, bottom = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(3.dp)
+        verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
-        Text(
-            text = "DebtNote",
-            style = MaterialTheme.typography.titleSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.Center
-        )
-        Text(
-            text = "Developed by Rahil Anwar",
-            style = MaterialTheme.typography.bodyMedium,
-            fontWeight = FontWeight.SemiBold,
-            color = accents.orange,
-            textAlign = TextAlign.Center
-        )
-        Text(
-            text = "BootScreen Labs",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.Center
-        )
-        Spacer(Modifier.height(8.dp))
-        Surface(
-            onClick = {
-                runCatching {
-                    context.startActivity(
-                        Intent(Intent.ACTION_VIEW, Uri.parse("https://buymeacoffee.com/rahilanwar"))
-                    )
-                }
-            },
-            shape = CircleShape,
-            color = accents.pill,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-            shadowElevation = 0.dp,
-            tonalElevation = 0.dp
+        Row(
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Row(
-                modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.Outlined.Coffee,
-                    contentDescription = null,
-                    tint = accents.orange,
-                    modifier = Modifier.size(16.dp)
-                )
-                Text(
-                    text = "Buy me a Coffee",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    softWrap = false
-                )
-            }
+            Text(
+                text = "DebtNote · ",
+                style = MaterialTheme.typography.labelSmall,
+                color = muted
+            )
+            Text(
+                text = "Rahil Anwar",
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = accents.orange.copy(alpha = 0.88f)
+            )
+            Text(
+                text = " · BootScreen Labs",
+                style = MaterialTheme.typography.labelSmall,
+                color = muted
+            )
+        }
+        Row(
+            modifier = Modifier
+                .clip(CircleShape)
+                .clickable {
+                    runCatching {
+                        context.startActivity(
+                            Intent(Intent.ACTION_VIEW, Uri.parse("https://buymeacoffee.com/rahilanwar"))
+                        )
+                    }
+                }
+                .padding(horizontal = 10.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Icon(
+                imageVector = Icons.Outlined.Coffee,
+                contentDescription = null,
+                tint = muted,
+                modifier = Modifier.size(12.dp)
+            )
+            Text(
+                text = "Buy me a Coffee",
+                style = MaterialTheme.typography.labelSmall,
+                color = muted,
+                maxLines = 1,
+                softWrap = false
+            )
         }
     }
 }

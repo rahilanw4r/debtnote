@@ -209,6 +209,12 @@ class LedgerViewModel @Inject constructor(
         }
     }
 
+    fun saveAppLockTimeout(seconds: Int) {
+        viewModelScope.launch {
+            securitySettings.updateAppLockTimeout(seconds)
+        }
+    }
+
     fun saveGlobalReminderSettings(
         daysBefore: Set<Int>, minuteOfDay: Int,
         overdueEveryDays: Int?, hideSensitiveOnLockScreen: Boolean
