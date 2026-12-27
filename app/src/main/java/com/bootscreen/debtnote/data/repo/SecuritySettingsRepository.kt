@@ -2,6 +2,7 @@ package com.bootscreen.debtnote.data.repo
 
 import android.content.Context
 import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.preferencesDataStore
@@ -16,6 +17,7 @@ private val Context.securityDataStore by preferencesDataStore(name = "security_s
 
 data class SecuritySettings(
     val appLockEnabled: Boolean = false,
+    val appLockTimeoutSeconds: Int = 30,
     val hideDashboardAmounts: Boolean = false,
     val secureRecents: Boolean = false,
     val showNetPosition: Boolean = false,
@@ -28,6 +30,7 @@ class SecuritySettingsRepository @Inject constructor(
     @ApplicationContext private val context: Context
 ) {
     private val appLockKey = booleanPreferencesKey("app_lock_enabled")
+    private val appLockTimeoutKey = intPreferencesKey("app_lock_timeout_seconds")
     private val hideAmountsKey = booleanPreferencesKey("hide_dashboard_amounts")
     private val secureRecentsKey = booleanPreferencesKey("secure_recents")
     private val showNetPositionKey = booleanPreferencesKey("show_net_position")
@@ -37,6 +40,7 @@ class SecuritySettingsRepository @Inject constructor(
     val settings: Flow<SecuritySettings> = context.securityDataStore.data.map { prefs ->
         SecuritySettings(
             appLockEnabled = prefs[appLockKey] ?: false,
+            appLockTimeoutSeconds = prefs[appLockTimeoutKey] ?: 30,
             hideDashboardAmounts = prefs[hideAmountsKey] ?: false,
             secureRecents = prefs[secureRecentsKey] ?: false,
             showNetPosition = prefs[showNetPositionKey] ?: false,
@@ -49,6 +53,11 @@ class SecuritySettingsRepository @Inject constructor(
 
     suspend fun updateAppLock(enabled: Boolean) {
         context.securityDataStore.edit { it[appLockKey] = enabled }
+    }
+
+    suspend fun updateAppLockTimeout(seconds: Int) {
+        require(seconds >= 0)
+        context.securityDataStore.edit { it[appLockTimeoutKey] = seconds }
     }
 
     suspend fun updateHideDashboardAmounts(enabled: Boolean) {

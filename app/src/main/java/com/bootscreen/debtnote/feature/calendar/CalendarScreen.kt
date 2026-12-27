@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -131,14 +132,10 @@ fun CalendarScreen(viewModel: LedgerViewModel = hiltViewModel()) {
                             selectedDate = selectedDate,
                             entries = entries,
                             onPrevious = {
-                                val month = visibleMonth.minusMonths(1)
-                                visibleMonth = month
-                                selectedDate = month.atDay(minOf(selectedDate.dayOfMonth, month.lengthOfMonth()))
+                                visibleMonth = visibleMonth.minusMonths(1)
                             },
                             onNext = {
-                                val month = visibleMonth.plusMonths(1)
-                                visibleMonth = month
-                                selectedDate = month.atDay(minOf(selectedDate.dayOfMonth, month.lengthOfMonth()))
+                                visibleMonth = visibleMonth.plusMonths(1)
                             },
                             onSelectDate = { selectedDate = it }
                         )
@@ -175,7 +172,10 @@ fun CalendarScreen(viewModel: LedgerViewModel = hiltViewModel()) {
                             }
                         }
                     } else {
-                        items(selectedEntries, key = { it.loan.id }) { entry ->
+                        itemsIndexed(
+                            selectedEntries,
+                            key = { index, entry -> "month_${entry.loan.id}_${entry.dueDate}_$index" }
+                        ) { _, entry ->
                             ScheduleEntryCard(entry, onClick = { details = entry })
                         }
                     }
@@ -551,7 +551,7 @@ private fun TimelineView(
     LazyColumn(
         modifier = modifier.fillMaxWidth(),
         contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 116.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         TimelineGroup.entries.forEach { group ->
             val groupEntries = groups[group].orEmpty()
@@ -559,11 +559,14 @@ private fun TimelineView(
                 item(key = "header_${group.name}") {
                     Text(
                         group.title,
-                        modifier = Modifier.padding(top = 6.dp),
+                        modifier = Modifier.padding(top = 8.dp, bottom = 2.dp),
                         style = MaterialTheme.typography.titleLarge
                     )
                 }
-                items(groupEntries, key = { it.loan.id }) { entry ->
+                itemsIndexed(
+                    groupEntries,
+                    key = { index, entry -> "timeline_${group.name}_${entry.loan.id}_${entry.dueDate}_$index" }
+                ) { _, entry ->
                     ScheduleEntryCard(entry, onClick = { onSelect(entry) })
                 }
             }
