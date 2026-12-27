@@ -2,12 +2,14 @@ package com.bootscreen.debtnote.data.backup
 
 import android.content.Context
 import android.net.Uri
+import android.provider.DocumentsContract
 import dagger.hilt.android.qualifiers.ApplicationContext
 import com.bootscreen.debtnote.data.db.DebtNoteDatabase
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.DataInputStream
 import java.io.DataOutputStream
+import java.io.FileOutputStream
 import java.security.SecureRandom
 import java.time.LocalDate
 import com.bootscreen.debtnote.data.db.LoanType
@@ -83,14 +85,62 @@ class EncryptedBackupManager @Inject constructor(
             bytes.toByteArray()
         }
         val encrypted = encrypt(payload, password)
-        context.contentResolver.openOutputStream(uri, "wt")?.use { it.write(encrypted) }
-            ?: error("Could not open the selected backup destination.")
+        writeEncryptedToUri(uri, encrypted)
+    }
+
+    private fun writeEncryptedToUri(uri: Uri, encrypted: ByteArray) {
+        val resolver = context.contentResolver
+        var wrote = false
+
+        // Prefer ParcelFileDescriptor with explicit flush + fsync so SAF providers persist bytes reliably.
+        runCatching {
+            resolver.openFileDescriptor(uri, "rw") ?: resolver.openFileDescriptor(uri, "w")
+        }.getOrNull()?.use { pfd ->
+            FileOutputStream(pfd.fileDescriptor).use { out ->
+                runCatching { out.channel.truncate(0L) }
+                out.write(encrypted)
+                out.flush()
+                runCatching { out.fd.sync() }
+                wrote = true
+            }
+        }
+
+        if (!wrote) {
+            val stream = runCatching { resolver.openOutputStream(uri, "w") }.getOrNull()
+                ?: runCatching { resolver.openOutputStream(uri) }.getOrNull()
+                ?: error("Could not open the selected backup destination.")
+            stream.use { out ->
+                out.write(encrypted)
+                out.flush()
+                wrote = true
+            }
+        }
+
+        // Verify the written file actually has data (guards against OEM SAF providers leaving 0-byte files).
+        val writtenSize = runCatching {
+            resolver.openInputStream(uri)?.use { input ->
+                val buf = ByteArray(8192)
+                var total = 0L
+                while (true) {
+                    val read = input.read(buf)
+                    if (read <= 0) break
+                    total += read
+                }
+                total
+            } ?: -1L
+        }.getOrDefault(-1L)
+
+        if (writtenSize == 0L || (writtenSize > 0L && writtenSize < encrypted.size.toLong())) {
+            runCatching { DocumentsContract.deleteDocument(resolver, uri) }
+            error("Backup file could not be written properly ($writtenSize bytes). Try saving to Downloads or Internal storage.")
+        }
     }
 
     suspend fun import(uri: Uri, password: CharArray) {
         require(password.size >= 8) { "Enter the password used when this backup was created." }
         val encrypted = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
             ?: error("Could not open the selected backup file.")
+        require(encrypted.isNotEmpty()) { "This backup file is empty (0 bytes). Please export a new backup." }
         require(encrypted.size <= MAX_BACKUP_BYTES) { "Backup file is too large." }
         val decoded = decrypt(encrypted, password)
         val input = DataInputStream(ByteArrayInputStream(decoded))

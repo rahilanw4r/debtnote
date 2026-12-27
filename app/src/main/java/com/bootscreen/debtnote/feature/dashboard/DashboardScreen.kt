@@ -1,5 +1,8 @@
 package com.bootscreen.debtnote.feature.dashboard
 
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -20,9 +23,11 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AccountBalanceWallet
+import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Savings
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.VisibilityOff
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -74,10 +79,25 @@ fun DashboardScreen(
     val accents = LocalDebtNoteAccents.current
     var showThirtyDays by rememberSaveable { mutableStateOf(false) }
     var selectedLoan by remember { mutableStateOf<LoanEntity?>(null) }
+    var pendingImport by remember { mutableStateOf<Uri?>(null) }
     val security by viewModel.securitySettingsFlow.collectAsState()
+    val backupStatus by viewModel.backupStatus.collectAsState()
     val hideAmounts = security.hideDashboardAmounts
     val loans by viewModel.loans.collectAsState()
     val paymentTotals by viewModel.paymentTotals.collectAsState()
+    val exportLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/octet-stream")
+    ) { uri ->
+        if (uri != null) viewModel.exportEncryptedBackup(uri)
+    }
+    val importLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            if (loans.isEmpty()) viewModel.importEncryptedBackup(uri)
+            else pendingImport = uri
+        }
+    }
     val summary = remember(loans, paymentTotals, viewModel.today, showThirtyDays) {
         BuildDashboard.calculate(
             loans = loans,
@@ -330,7 +350,111 @@ fun DashboardScreen(
             }
         }
 
+        item {
+            DebtNoteCard(
+                cornerRadius = 24.dp,
+                modifier = Modifier.padding(top = 6.dp)
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(18.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        IconTile(
+                            icon = Icons.Outlined.Lock,
+                            tint = accents.lavender,
+                            containerColor = accents.lavenderContainer,
+                            size = 38.dp,
+                            iconSize = 18.dp,
+                            cornerRadius = 12.dp
+                        )
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text("Encrypted backup", style = MaterialTheme.typography.titleSmall)
+                            Text(
+                                if (loans.isEmpty()) {
+                                    "Restore a saved backup or export your file."
+                                } else {
+                                    "Keep an offline copy of your entries."
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        PillPrimaryButton(
+                            text = if (loans.isEmpty()) "Restore backup" else "Export backup",
+                            onClick = {
+                                if (loans.isEmpty()) {
+                                    importLauncher.launch(arrayOf("application/octet-stream", "*/*"))
+                                } else {
+                                    exportLauncher.launch("DebtNote-backup.debtnote")
+                                }
+                            },
+                            modifier = Modifier.weight(1f),
+                            height = 44.dp
+                        )
+                        PillSecondaryButton(
+                            text = if (loans.isEmpty()) "Export" else "Restore",
+                            onClick = {
+                                if (loans.isEmpty()) {
+                                    exportLauncher.launch("DebtNote-backup.debtnote")
+                                } else {
+                                    importLauncher.launch(arrayOf("application/octet-stream", "*/*"))
+                                }
+                            },
+                            modifier = Modifier.weight(0.75f),
+                            height = 44.dp
+                        )
+                    }
+                    if (backupStatus != null) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = backupStatus!!,
+                                modifier = Modifier.weight(1f),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            TextButton(onClick = viewModel::clearBackupStatus) {
+                                Text("Dismiss")
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
         item { AppFooter() }
+    }
+
+    if (pendingImport != null) {
+        AlertDialog(
+            onDismissRequest = { pendingImport = null },
+            title = { Text("Replace existing data?") },
+            text = {
+                Text("Restoring this backup replaces all current borrowed and lent entries, payments and reminder rules. Export a backup of your current data first if you may need it.")
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    pendingImport?.let { viewModel.importEncryptedBackup(it) }
+                    pendingImport = null
+                }) { Text("Replace and restore") }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingImport = null }) { Text("Cancel") }
+            }
+        )
     }
 
     selectedLoan?.let { loan ->
