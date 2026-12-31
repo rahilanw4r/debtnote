@@ -1,4 +1,4 @@
-# DebtNote
+<h1 align="center"><img src=".github/assets/header.svg" width="100%" alt="DebtNote: Money lent and borrowed, kept private" /></h1>
 
 **A calm, offline-first, encrypted personal ledger for money you've borrowed and money you've lent.**
 
@@ -10,6 +10,22 @@
 No accounts. No cloud sync. No analytics. No internet permission. Everything stays encrypted on your phone.
 
 ---
+
+## Start here
+
+**Use it**
+
+1. Download the APK from the [latest release](https://github.com/rahilanw4r/debtnote/releases/latest).
+2. Open it and allow installs from your browser if Android asks.
+3. Add a person and record what was lent or borrowed.
+
+**Get the code**
+
+```bash
+git clone https://github.com/rahilanw4r/debtnote.git
+cd debtnote
+./gradlew assembleDebug   # on Windows: gradlew.bat assembleDebug
+```
 
 ## Download
 
@@ -74,3 +90,5 @@ DebtNote collects **no** personal data, telemetry, or crash reports and never co
 
 MIT License — see [LICENSE](LICENSE).  
 Made with care by **Rahil Anwar · BootScreen Labs**.
+
+<p align="center"><img src=".github/assets/footer.svg" width="100%" alt="Made by Rahil Anwar" /></p>
