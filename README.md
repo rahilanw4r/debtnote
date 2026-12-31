@@ -24,7 +24,7 @@ No accounts. No cloud sync. No analytics. No internet permission. Everything sta
 ```bash
 git clone https://github.com/rahilanw4r/debtnote.git
 cd debtnote
-./gradlew assembleDebug   # on Windows: gradlew.bat assembleDebug
+gradle assembleDebug   # needs Gradle installed
 ```
 
 ## Download
